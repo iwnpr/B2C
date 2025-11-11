@@ -1,0 +1,165 @@
+﻿<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <link rel="stylesheet" href="https://stackpath.bootstrapcdn.com/bootstrap/4.2.1/css/bootstrap.min.css" integrity="sha384-GJzZqFGwb1QTTN6wy59ffF1BuGJpLSa9DkKMp0DgiMDm4iYMj70gZWKYbI706tWS" crossorigin="anonymous">
+    <title>Developer Documentation - Credit bureau Russian Standard</title>
+    <style>
+        
+        html {
+            position: relative;
+            min-height: 100%;
+        }
+
+        body {
+            margin-bottom: 60px;
+        }
+
+        .footer {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 60px;
+            line-height: 60px;
+            background-color: #f5f5f5;
+        }
+
+        /*
+        .container {
+            width: auto;
+            max-width: 680px;
+            padding: 0 15px;
+        }
+            */
+        .p-news {
+            margin-bottom: 5px; 
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Begin page content -->
+<main role="main" class="container">
+    <h1 class="mt-5">Hello Developers</h1>
+    <p class="lead">The B2C API Platform can be used to build non-automated, authentic, high-quality apps and services.</p>
+    <p>Dive into the <a href="../swagger">documentation</a>.</p>
+    
+    <h3 class="mt-5">Release news:</h3>
+    <release-news class="container">
+        <div class="p-news card">
+            <div class="card-body">
+                <h5 class="news-date card-title">27.06.2019</h5>
+                <p class="news-text card-text">
+                    В контроллер "Manage" добавлены методы для получения пользователями отчетов, полученных у агентов бюро.<br>
+                    /v1/Manage/AgentsReports - Список отчетов, полученных через агентов.<br>
+                    /v1/AgentsReport({id})/Types({typeId})/$value - Метод для получения (скачивания) отчетов в формате PDF
+                </p>
+            </div>
+        </div>
+
+        <div class="p-news card">
+            <div class="card-body">
+                <h5 class="news-date card-title">24.06.2019</h5>
+                <p class="news-text card-text">
+                    В результат Метода /v1/Support/Issues добавлены даты создания и изменения обращения "created" и "modify".<br>
+                </p>
+            </div>
+        </div>
+        <div class="p-news card">
+            <div class="card-body">
+                <h5 class="news-date card-title">13.06.2019</h5>
+                <p class="news-text card-text">
+                    Добавлена возможность оплачивать подписки на услуги. Эта "опция" может действовать для услуг "Кредитный отчет", "Скоринг", "Запрос в ЦККИ", "Сводный отчет".<br>
+                    В список услуг и информацию по отдельной услуге добавлен массив "subscriptions" в который, при необходимости, могут быть
+                    выведены блоки со следующей информацией:<br>
+                    "payId" - ID для оплаты подписки через метод /v1/Service({id})/Pay<br>
+                    "description" - описание подписки (срок) для отображения в интерфейсе<br>
+                    "subscriptionCost": цена подписки<br>
+                    <b>Для одной услуги может быть несколько вариантов подписки.</b><br>
+                    Индикатором наличия действующей подписки служит поле в краткой и полной информации об услуге - "serviceSubscription".<br>
+                    Если подписки нет - поле равно null. Если подписка оформлена - в поле выводится дата действия подписки.<br>
+                    Если для услуги есть действующая подписка, то, при заказе, услугу НЕОБХОДИМО заказывать сразу, без предварительной оплаты.
+                </p>
+            </div>
+        </div>
+
+        <div class="p-news card">
+            <div class="card-body">
+                <h5 class="news-date card-title">07.06.2019</h5>
+                <p class="news-text card-text">
+                    В ответ методов /v1/Service и /v1/Service({id}) добавлен счетчик оставшихся у пользователя кредитных отчетов "freeReportRemainder".<br>
+                    Параметр может принимать значения 0, 1, 2.<br>
+                </p>
+            </div>
+        </div>
+        <div class="p-news card">
+            <div class="card-body">
+                <h5 class="news-date card-title">16.04.2019</h5>
+                <p class="news-text card-text">
+                    В краткое описание (Breif) кредитного отчета добавлен параметр ReportPaymentStatus (Зачения 0 - платный отчет, 1 - бесплатный отчет по закону, 2 - бесплатный отчет, полученный по акции.)
+                </p>
+            </div>
+        </div>
+        <div class="p-news card">
+            <div class="card-body">
+                <h5 class="news-date card-title">12.04.2019</h5>
+                <p class="news-text card-text">
+                    В краткое описание (Breif) кредитного отчета добавлены параметры CurrentOverdueDebit (Наличие у пользователя просрочек по платежам), коллекция CurrentDebit (Текущая задолженность по валютам)
+                    , RequestsCount (Количество запросов по клиенту).
+                </p>
+            </div>
+        </div>
+        <div class="p-news card">
+            <div class="card-body">
+                <h5 class="news-date card-title">02.04.2019</h5>
+                <p class="news-text card-text">Добавлен параметр "responseDate" в подробное описание ответа из ЦККИ</p>
+            </div>
+        </div>
+        <div class="p-news card">
+            <div class="card-body">
+                <h5 class="news-date card-title">02.04.2019</h5>
+                <p class="news-text card-text">В контроллер "Identification" добавлены методы для идентификации пользователя через ЕСИА:</p>
+                <ul>
+                    <li>POST "/v1/Identification/Esia" - получение ссылки для перенапрвления пользователя на сайт ЕСИА</li>
+                    <li>GET "/v1/Identification/Esia/UserData({guid})" - получение данных пользователя</li>
+                    <li>POST "/v1/Identification/Esia/UserData({guid})" - сохранение данных пользователя и его идентификация</li>
+                </ul>
+                <p class="news-text card-text">Инструкция находится в описании метода "/v1/Identification/Esia"</p>
+            </div>
+        </div>
+        <div class="p-news card">
+            <div class="card-body">
+                <h5 class="news-date card-title">26.03.2019</h5>
+                <p class="news-text card-text">В контроллер "Account", в метод "/v1/Account/Login" добавлен необязательный параметр "clientId" (в версии V2 этот параметр станет обязательным).</p>
+            </div>
+        </div>
+        <div class="p-news card">
+            <div class="card-body">
+                <h5 class="news-date card-title">29.01.2019</h5>
+                <p class="news-text card-text">В контроллер "Manage" добавлен метод "/v1/Manage/GetPayments" для получения списка платежей пользователя.</p>
+            </div>
+        </div>
+        <div class="p-news card">
+            <div class="card-body">
+                <h5 class="news-date card-title">19.01.2019</h5>
+                <p class="news-text card-text">Добавлен вывод типа отчета для сервиса "ccch-request"</p>
+            </div>
+        </div>
+
+    </release-news>
+    
+</main>
+
+
+<footer class="footer">
+        <div class="container">
+            <span class="text-muted">&copy;2018 Credit bureau Russian Standard</span>
+        </div>
+    </footer>
+
+<script src="https://code.jquery.com/jquery-3.3.1.slim.min.js" integrity="sha384-q8i/X+965DzO0rT7abK41JStQIAqVgRVzpbzo5smXKp4YfRvH+8abtTE1Pi6jizo" crossorigin="anonymous"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/popper.js/1.14.6/umd/popper.min.js" integrity="sha384-wHAiFfRlMFy6i5SRaxvfOCifBUQy1xHdJ/yoi7FRNXMRBu5WHdZYu1hA6ZOblgut" crossorigin="anonymous"></script>
+<script src="https://stackpath.bootstrapcdn.com/bootstrap/4.2.1/js/bootstrap.min.js" integrity="sha384-B0UglyR+jN6CkvvICOB2joaf5I4l3gm9GU6Hc1og6Ls7i6U/mkkaduKaBhlAXv9k" crossorigin="anonymous"></script>
+</body>
+</html>

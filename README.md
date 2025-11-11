@@ -1,0 +1,1 @@
+Git rep of project "Service natural person" - b2c_api v2

@@ -1,0 +1,34 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio 15
+VisualStudioVersion = 15.0.27130.2036
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "B2C.API", "B2C.API\B2C.API.csproj", "{AF07C4FB-8631-4645-B262-4530C33BED95}"
+	ProjectSection(ProjectDependencies) = postProject
+		{5C3CE3B0-8039-4006-918C-3F2DC9D31A88} = {5C3CE3B0-8039-4006-918C-3F2DC9D31A88}
+	EndProjectSection
+EndProject
+Project("{9A19103F-16F7-4668-BE54-9A1E7A4F7556}") = "Domain", "Domain\Domain.csproj", "{5C3CE3B0-8039-4006-918C-3F2DC9D31A88}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{AF07C4FB-8631-4645-B262-4530C33BED95}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{AF07C4FB-8631-4645-B262-4530C33BED95}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{AF07C4FB-8631-4645-B262-4530C33BED95}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{AF07C4FB-8631-4645-B262-4530C33BED95}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5C3CE3B0-8039-4006-918C-3F2DC9D31A88}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5C3CE3B0-8039-4006-918C-3F2DC9D31A88}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5C3CE3B0-8039-4006-918C-3F2DC9D31A88}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5C3CE3B0-8039-4006-918C-3F2DC9D31A88}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {23A70CEE-B8E2-4954-A176-FAB39ECF83FA}
+	EndGlobalSection
+EndGlobal
