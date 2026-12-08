@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
@@ -29,6 +30,8 @@ using System.Runtime.Serialization.Json;
 using B2C.API.V1.Controllers.Utils;
 using B2C.API.V1.Models.ErrorModels;
 using Microsoft.Extensions.Logging;
+using Asp.Versioning;
+using Serilog.Context;
 
 namespace B2C.API.V1.Controllers
 {
@@ -151,7 +154,7 @@ namespace B2C.API.V1.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError($"Find user process exception message:{ex.Message}, UserId:{userId}");
+                _logger.LogError(ex,$"Find user process exception message:{ex.Message}, UserId:{userId}");
                 return NotFound(new ErrorModel("404", "Ошибка сервера. Попробуйте повторить попытку позднее."));
             }
 
@@ -161,9 +164,20 @@ namespace B2C.API.V1.Controllers
             var serviceSettings = new XmlDocument();
             var serviceList = new List<ServiceSimpleModel>();
 
-            foreach (var item in ServicesRepository.TdServices)
+            var services = await ServicesRepository.TdServices.ToListAsync();
+            foreach (var item in services)
             {
-                serviceSettings.LoadXml(item.Settings);
+
+                try
+                {
+                    serviceSettings.LoadXml(item.Settings);
+                }
+                catch(Exception ex)
+                {
+                    _logger.LogError(ex, "Ошибка загрузки настроек сервиса {ServiceKeyId} {ServiceName}", item.KeyId, item.ServiceName);
+                    continue;
+                }
+                  
 
                 var usedInB2C = serviceSettings.DocumentElement?.Attributes["used-in-b2c-api"];
                 if (usedInB2C == null) continue;         // Нет атрибута - идем мимо
@@ -1233,9 +1247,46 @@ namespace B2C.API.V1.Controllers
                 responseXmlAll.LoadXml(reportsAll);
                 //Перезапись extended
                 await SaveNewItems(responseXmlAll);
+                
+                
+                
                 //перечитаем данные для отображения
-                reportsAll = await WebUiRepository.GetReportsInfo(userId);
-                responseXmlAll.LoadXml(reportsAll);
+                //reportsAll = await WebUiRepository.GetReportsInfo(userId);
+                //responseXmlAll.LoadXml(reportsAll);
+
+
+
+
+                // Получение humanId для дальнейшего получения всех привязанных к нему userId
+                var humanId = await UsersRepository.GetHumanIdByUserIdAsync(userId);
+                if (humanId == null)
+                    return NotFound();
+
+                // Получение списка userId, привязанных к humanId
+                var humanUserIds = UsersRepository.NaturalPersons.Where(x => x.HId != null && x.HId == humanId.Value).Select(x => x.KeyId).ToArray();
+
+                // Получение всех кредитных отчетов связанных со списком userId
+                var humanReports = new List<XDocument>();
+                foreach (var humanUserId in humanUserIds)
+                {
+                    var userReports = await WebUiRepository.GetReportsInfo(humanUserId);
+                    if (userReports == null)
+                        continue;
+                    humanReports.Add(XDocument.Parse(userReports));
+                }
+
+                if (!humanReports.Any())
+                    return NotFound();
+
+                // Создание единого документа со всеми кредитными отчетами от всех userId
+                var reportsAllCCCH = new XDocument(new XElement("items"));
+                foreach (var item in humanReports.SelectMany(x => x.Descendants("item").ToArray()))
+                    reportsAllCCCH.Root.Add(item);
+
+                responseXmlAll.LoadXml(reportsAllCCCH.ToString());
+
+
+
 
                 //проверка соответствия списков отчетов и генерация GUIG в логе для отчетов, которых нет в списке -------------------TODO!!!!  Убрать в Функцию!!!!
                 var oldReportCountXml = await WebUiService.GetReportsInfoForUser(userId, serviceName, "count");
@@ -1287,6 +1338,7 @@ namespace B2C.API.V1.Controllers
                 }
 
                 var reportsList = await ServicesRepository.TdServicesAsyncLog.Where(s => s.ServiceId == id && s.UserId == userId).OrderBy(s => s.Inserted).ToListAsync();
+
                 foreach (var reportFromLog in reportsList)
                 {
                     var rsm = new ReportSimpleModel
@@ -1301,74 +1353,81 @@ namespace B2C.API.V1.Controllers
                     {
                         var oldReportId = long.Parse(oldReportIdString);
                         var report = responseXmlAll.SelectSingleNode($"/items/item[@id = '{oldReportId}']");
-                        
-                        var reportXml = new XmlDocument();
-                        reportXml.LoadXml(report.OuterXml);
-                        rsm.Date = DateTime.Parse(reportXml.SelectSingleNode("//item/@cd").Value);
-                        //OUT
-                        var ccchModel = new CcchShortBreifModel();
-
-                        //проверим - есть ли вообще тег <extended>
-                        var extended = reportXml.SelectSingleNode("//item/data/extended");
-                        if (extended != null && extended.InnerXml != "")
+                        //start change 22.12.2021
+                        if (report != null)
                         {
-                            var ccchStatus = extended.SelectSingleNode("//ccch-status/part/@status");  //!!!! Читаем сразу статус!!!!! <ccch-status><part id="145165" status="0" /></ccch-status> 
-                            if (ccchStatus != null)
+                        //end change 22.12.2021
+                            var reportXml = new XmlDocument();
+                            reportXml.LoadXml(report.OuterXml);
+                            rsm.Date = DateTime.Parse(reportXml.SelectSingleNode("//item/@cd").Value);
+                            //OUT
+                            var ccchModel = new CcchShortBreifModel();
+
+                            //проверим - есть ли вообще тег <extended>
+                            var extended = reportXml.SelectSingleNode("//item/data/extended");
+                            if (extended != null && extended.InnerXml != "")
                             {
-                                if (ccchStatus.Value == "0")
+                                var ccchStatus = extended.SelectSingleNode("//ccch-status/part/@status");  //!!!! Читаем сразу статус!!!!! <ccch-status><part id="145165" status="0" /></ccch-status> 
+                                if (ccchStatus != null)
                                 {
-                                    ccchModel.RequestStatus = 0;
-                                    ccchModel.StatusTitle = "Обработка";
-                                    rsm.RefreshTime = Configuration.GetValue<short>("ExternalService:ccchRequestRefreshTime");
-                                }
-                                else if (ccchStatus.Value == "1")
-                                {
-                                    ccchModel.RequestStatus = 0;
-                                    ccchModel.StatusTitle = "Обработка";
-                                    rsm.RefreshTime = Configuration.GetValue<short>("ExternalService:ccchRequestRefreshTime");
-                                }
-                            }
-                            else
-                            {
-                                var resultNode = extended.SelectSingleNode("//result/@code"); // <extended><result code="910", "900" 
-                                if (resultNode != null)
-                                {
-                                    if (resultNode.Value == "900")
+                                    if (ccchStatus.Value == "0")
                                     {
-                                        ccchModel.RequestStatus = 1;
-                                        ccchModel.StatusTitle = "Выполнено";
-                                        var rType = reportXml.SelectSingleNode("//item/data/extended/result/@request-type");
-                                        if(rType != null)
-                                            ccchModel.RequestType = rType.Value;
-                                        var dataText = new XmlDocument();
-                                        dataText.LoadXml(extended.OuterXml);
+                                        ccchModel.RequestStatus = 0;
+                                        ccchModel.StatusTitle = "Обработка";
+                                        rsm.RefreshTime = Configuration.GetValue<short>("ExternalService:ccchRequestRefreshTime");
                                     }
-                                    else if (resultNode.Value == "910")
+                                    else if (ccchStatus.Value == "1")
                                     {
-                                        ccchModel.RequestStatus = 2;
-                                        ccchModel.StatusTitle = extended.SelectSingleNode("//data/@text").Value;
+                                        ccchModel.RequestStatus = 0;
+                                        ccchModel.StatusTitle = "Обработка";
+                                        rsm.RefreshTime = Configuration.GetValue<short>("ExternalService:ccchRequestRefreshTime");
+                                    }
+                                }
+                                else
+                                {
+                                    var resultNode = extended.SelectSingleNode("//result/@code"); // <extended><result code="910", "900" 
+                                    if (resultNode != null)
+                                    {
+                                        if (resultNode.Value == "900")
+                                        {
+                                            ccchModel.RequestStatus = 1;
+                                            ccchModel.StatusTitle = "Выполнено";
+                                            var rType = reportXml.SelectSingleNode("//item/data/extended/result/@request-type");
+                                            if (rType != null)
+                                                ccchModel.RequestType = rType.Value;
+                                            var dataText = new XmlDocument();
+                                            dataText.LoadXml(extended.OuterXml);
+                                        }
+                                        else if (resultNode.Value == "910")
+                                        {
+                                            ccchModel.RequestStatus = 2;
+                                            ccchModel.StatusTitle = extended.SelectSingleNode("//data/@text").Value;
+                                        }
+                                        else
+                                        {
+                                            ccchModel.RequestStatus = 101;
+                                            ccchModel.StatusTitle = "Ошибка";
+                                        }
                                     }
                                     else
                                     {
                                         ccchModel.RequestStatus = 101;
                                         ccchModel.StatusTitle = "Ошибка";
                                     }
-                                }
-                                else
-                                {
-                                    ccchModel.RequestStatus = 101;
-                                    ccchModel.StatusTitle = "Ошибка";
-                                }
 
+                                }
                             }
+                            else
+                            {
+                                ccchModel.RequestStatus = 101;
+                                ccchModel.StatusTitle = "Ошибка";
+                            }
+                            rsm.Brief = ccchModel;
+                            rmList.Add(rsm);
+
+                        //start change 22.12.2021
                         }
-                        else
-                        {
-                            ccchModel.RequestStatus = 101;
-                            ccchModel.StatusTitle = "Ошибка";
-                        }
-                        rsm.Brief = ccchModel;
-                        rmList.Add(rsm);
+                        //end change 22.12.2021
                     }
                     else
                     {
@@ -1379,6 +1438,7 @@ namespace B2C.API.V1.Controllers
                         rsm.RefreshTime = Configuration.GetValue<short>("ExternalService:ccchRequestRefreshTime");
                         rmList.Add(rsm);
                     }
+                    
                 }
 
                 //await RefreshItems(userId);
@@ -2146,24 +2206,33 @@ namespace B2C.API.V1.Controllers
         //public async Task<IActionResult> History(short id, long reportId, ReportFormatType reportFormat)
         public async Task<IActionResult> HistoryReport(short id, Guid reportId, ReportFormatType reportFormat)
         {
+            var totalTimer = Stopwatch.StartNew();
             var userId = User.GetUserId();
-            if (userId == -1) return Unauthorized();
+            using var userIdContext = LogContext.PushProperty("UserId", userId);
+            using var serviceIdContext = LogContext.PushProperty("ServiceId", id);
+            using var reportIdContext = LogContext.PushProperty("ReportId", reportId);
+            using var reportFormatContext = LogContext.PushProperty("ReportFormat", reportFormat);
 
-            var humanId = await UsersRepository.GetHumanIdByUserIdAsync(userId);
-
-            var service = await ServicesRepository.TdServices.FirstOrDefaultAsync(s => s.KeyId == id);
-            if (service == null) return NotFound();
-
-            var serviceSettings = new XmlDocument();
-            serviceSettings.LoadXml(service.Settings);
-            var usedInB2C = serviceSettings.DocumentElement?.Attributes["used-in-b2c-api"];
-            if (usedInB2C == null) return NotFound();
-
-            var serviceName = service.ServiceName;
-            //TODO Идентифицирован или нет - нужна проверка?
-
-            switch (serviceName)
+            try
             {
+                if (userId == -1) return Unauthorized();
+
+                var humanId = await UsersRepository.GetHumanIdByUserIdAsync(userId);
+
+                var service = await ServicesRepository.TdServices.FirstOrDefaultAsync(s => s.KeyId == id);
+                if (service == null) return NotFound();
+
+                var serviceSettings = new XmlDocument();
+                serviceSettings.LoadXml(service.Settings);
+                var usedInB2C = serviceSettings.DocumentElement?.Attributes["used-in-b2c-api"];
+                if (usedInB2C == null) return NotFound();
+
+                var serviceName = service.ServiceName;
+                using var serviceNameContext = LogContext.PushProperty("ServiceName", serviceName);
+                //TODO Идентифицирован или нет - нужна проверка?
+
+                switch (serviceName)
+                {
                 case "credit-score-for-subject":
                     if (reportFormat == ReportFormatType.Pdf)
                     {
@@ -2193,8 +2262,9 @@ namespace B2C.API.V1.Controllers
                                 ? file.InnerText
                                 : xmlDoc.SelectSingleNode("//pdf").InnerText);
                         }
-                        catch
+                        catch(Exception ex)
                         {
+                            _logger.LogError(ex, "Не удалось разобрать xml в credit-score-for-subject");
                             return NotFound();
                         }
 
@@ -2216,33 +2286,61 @@ namespace B2C.API.V1.Controllers
                     }
 
                 case "credit-report-for-subject":
+                {
+                    var stageTimer = new Stopwatch();
+                    _logger.LogDebug(
+                        "Начато получение кредитного отчета. Подготовка запроса заняла: {ElapsedMs} мс",
+                        totalTimer.ElapsedMilliseconds);
+
                     if (reportFormat == ReportFormatType.Pdf || reportFormat == ReportFormatType.Xml)
                     {
                         // Получение традиционного id кредитного отчёта
-                        if (!long.TryParse(await ServicesRepository.TdServicesAsyncLog
+                        stageTimer.Restart();
+                        var oldReportIdFound = long.TryParse(await ServicesRepository.TdServicesAsyncLog
                             .Where(x => x.Guid == reportId && x.ServiceName == serviceName && x.ResultValue != null)
                             .Select(x => x.ResultValue)
-                            .FirstOrDefaultAsync(), out var oldReportId))
+                            .FirstOrDefaultAsync(), out var oldReportId);
+                        _logger.LogDebug(
+                            "Поиск идентификатора кредитного отчета завершен. Найден: {Found}, время: {ElapsedMs} мс",
+                            oldReportIdFound, stageTimer.ElapsedMilliseconds);
+                        if (!oldReportIdFound)
                         {
                             ModelState.AddModelError("Service Data", "Service Data Not Found");
                             return BadRequest(ModelState);
                         }
 
                         // Так как несколько пользователей могут относиться к одному humanId, то необходимо узнать всех этих пользователей, чтобы у всех был доступ для скачивания кредитного отчёта
+                        stageTimer.Restart();
                         var humanUserIds = new List<long> {userId};
-                        
+
                         if (humanId.HasValue)
                             humanUserIds.AddRange(UsersRepository.NaturalPersons.Where(x => x.HId != null && x.HId == humanId.Value && x.KeyId != userId).Select(x => x.KeyId).ToArray());
+                        _logger.LogDebug(
+                            "Поиск связанных пользователей завершен. Количество пользователей: {UserCount}, время: {ElapsedMs} мс",
+                            humanUserIds.Count, stageTimer.ElapsedMilliseconds);
 
                         // Запрашиваем данные кредитного отчета по всем userId, чтобы избежать отсутствие доступа для какого-нибудь userId из списка
                         // Как только получаем отчет, прерываем поиск отчета
+                        var reportSearchTimer = Stopwatch.StartNew();
                         var resultCr = string.Empty;
+                        var attempt = 0;
                         foreach (var humanUserId in humanUserIds)
                         {
-                            resultCr = await WebUiRepository.GetReportData(humanUserId, oldReportId);
+                            attempt++;
+                            stageTimer.Restart();
+                            using (LogContext.PushProperty("CheckedUserId", humanUserId))
+                            {
+                                resultCr = await WebUiRepository.GetReportData(humanUserId, oldReportId);
+                                _logger.LogDebug(
+                                    "Запрос данных кредитного отчета завершен. Попытка: {Attempt}, отчет найден: {Found}, время: {ElapsedMs} мс",
+                                    attempt, !string.IsNullOrEmpty(resultCr), stageTimer.ElapsedMilliseconds);
+                            }
                             if (!string.IsNullOrEmpty(resultCr))
                                 break;
                         }
+                        _logger.LogDebug(
+                            "Поиск данных кредитного отчета завершен. Количество попыток: {AttemptCount}, время: {ElapsedMs} мс",
+                            attempt, reportSearchTimer.ElapsedMilliseconds);
 
                         // Если отчет по всем userId так и не был найден, тогда действительно нет доступа к этому отчёту
                         if (string.IsNullOrEmpty(resultCr))
@@ -2250,8 +2348,12 @@ namespace B2C.API.V1.Controllers
                             ModelState.AddModelError("Service Data", "Service Data Not Found");
                             return BadRequest(ModelState);
                         }
+                        stageTimer.Restart();
                         var xmlDocCr = new XmlDocument();
                         xmlDocCr.LoadXml(resultCr);
+                        _logger.LogDebug(
+                            "Разбор XML кредитного отчета завершен. Размер XML: {XmlLength}, время: {ElapsedMs} мс",
+                            resultCr.Length, stageTimer.ElapsedMilliseconds);
 
                         // Защита в случае, если перепутан тип отчёта
                         if (!string.IsNullOrEmpty(xmlDocCr.SelectSingleNode("//scoring-process-result")?.Value))
@@ -2259,15 +2361,19 @@ namespace B2C.API.V1.Controllers
                             ModelState.AddModelError("Service Data", "Service Data Not Found");
                             return BadRequest(ModelState);
                         }
-                        
+
                         if (reportFormat == ReportFormatType.Pdf)
                         {
                             //Проверка на наличие <Pdf>...</Pdf> в ответе - если есть - ничо не делаем - отдаем PDF, если нет - делаем pdf, сохраняем в БД, отдаем.
                             var filePdfInBase64Xml = xmlDocCr.SelectSingleNode("//Pdf");
                             if (filePdfInBase64Xml != null)
                             {
+                                stageTimer.Restart();
                                 var file = filePdfInBase64Xml.InnerText;
                                 var data = Convert.FromBase64String(file);
+                                _logger.LogDebug(
+                                    "Готовый PDF кредитного отчета декодирован. Размер PDF: {PdfSize}, время: {ElapsedMs} мс",
+                                    data.Length, stageTimer.ElapsedMilliseconds);
                                 return File(data, "application/pdf", "credit_report.pdf");
                             }
 
@@ -2283,14 +2389,23 @@ namespace B2C.API.V1.Controllers
                             if (version == "03.00") xsltFileName = "response.v3.xsl";
                             //Получение отчета в формате HTML из RESPONSE, который хранится в БД  (XSLT)
                             //var htmlDoc = await XsltTransformService.TransformXml(Configuration.GetValue<string>("ExternalService:xsltTransformService"), xmlDocCr, xsltFileName);
+                            stageTimer.Restart();
                             var htmlDoc = await XsltTransformService.TransformXmlOld(
                                 Configuration.GetValue<string>("ExternalService:xsltTransformService"), xmlDocCr,
                                 xsltFileName);
+                            _logger.LogDebug(
+                                "XSLT-преобразование кредитного отчета завершено. Шаблон: {XsltFileName}, время: {ElapsedMs} мс",
+                                xsltFileName, stageTimer.ElapsedMilliseconds);
                             //Конвертация HTML в PDF
+                            stageTimer.Restart();
                             var reportInPdf =
                                 await Html2PdfService.GetPdf(
                                     Configuration.GetValue<string>("ExternalService:html2pdfServiceUrl"), htmlDoc);
+                            _logger.LogDebug(
+                                "Преобразование кредитного отчета из HTML в PDF завершено. Размер PDF: {PdfSize}, время: {ElapsedMs} мс",
+                                reportInPdf.Length, stageTimer.ElapsedMilliseconds);
                             //Сохранение PDF в БД
+                            stageTimer.Restart();
                             var reportInPdfBase64 =
                                 Convert.ToBase64String(reportInPdf, Base64FormattingOptions.InsertLineBreaks);
                             var respPlasPdf = new XmlDocument();
@@ -2298,23 +2413,36 @@ namespace B2C.API.V1.Controllers
                             var serviceAttr = respPlasPdf.DocumentElement.GetAttribute("service");
                             if (serviceAttr != null) respPlasPdf.DocumentElement.RemoveAttribute("service");
                             respPlasPdf.DocumentElement.InnerXml += ("<Pdf>" + reportInPdfBase64 + "</Pdf>");
+                            _logger.LogDebug(
+                                "PDF кредитного отчета подготовлен к сохранению. Размер PDF: {PdfSize}, время: {ElapsedMs} мс",
+                                reportInPdf.Length, stageTimer.ElapsedMilliseconds);
+                            stageTimer.Restart();
                             await WebUiRepository.InsertResponseAsync(respPlasPdf.DocumentElement.OuterXml,
                                 oldReportId);
+                            _logger.LogDebug(
+                                "PDF кредитного отчета сохранен. Время: {ElapsedMs} мс",
+                                stageTimer.ElapsedMilliseconds);
 
                             return File(reportInPdf, "application/pdf",
                                 "credit_report.pdf"); //Кредитный отчет TODO Stream - byte[] - что правильней???
                         }
                         //убрать PDF, если есть
+                        stageTimer.Restart();
                         var pdfNode = xmlDocCr.SelectSingleNode("//Pdf");
                         pdfNode?.ParentNode.RemoveChild(pdfNode);
+                        var xmlResult = xmlDocCr.OuterXml;
+                        _logger.LogDebug(
+                            "XML кредитного отчета подготовлен к отправке. Размер XML: {XmlLength}, время: {ElapsedMs} мс",
+                            xmlResult.Length, stageTimer.ElapsedMilliseconds);
 
-                        return Content(xmlDocCr.OuterXml, "text/xml");
+                        return Content(xmlResult, "text/xml");
                     }
                     else
                     {
                         ModelState.AddModelError("Report Format", "Report Format Not Found");
                         return BadRequest(ModelState);
                     }
+                }
                 case "ccch-request":
                     if (reportFormat == ReportFormatType.Pdf || reportFormat == ReportFormatType.Xml)
                     {
@@ -2426,6 +2554,13 @@ namespace B2C.API.V1.Controllers
                 default:
                     ModelState.AddModelError("Service Data", "Service Data Not Found");
                     return BadRequest(ModelState);
+                }
+            }
+            finally
+            {
+                _logger.LogInformation(
+                    "Обработка запроса HistoryReport завершена. Общее время: {ElapsedMs} мс",
+                    totalTimer.ElapsedMilliseconds);
             }
         }
         /// <summary>
@@ -2753,7 +2888,7 @@ namespace B2C.API.V1.Controllers
                     sCrcBase = $@"{merchantLogin}:{serviceCost}:{invId}:{encodedBasketJson}:{mrchPass}:{"Shp_mc=2"}";
                 }
 
-                MD5CryptoServiceProvider md5 = new MD5CryptoServiceProvider();
+                var md5 = MD5.Create();
                 byte[] bSignature = md5.ComputeHash(Encoding.UTF8.GetBytes(sCrcBase));
 
                 StringBuilder sbSignature = new StringBuilder();
@@ -2966,17 +3101,18 @@ namespace B2C.API.V1.Controllers
             if (string.IsNullOrEmpty(user.Settings)) _logger.LogError("User Settings is Null!!!");
 
             var humanData = await ServiceControllerUtils.CreateUserData(settings, SubjectsRepository, _logger, user, UsersRepository);
+            
             // проверить доступность услуги для пользователя
             var trafficLight = await TlService.GetTrafficLightAsync(userId, settings, humanData, clientId);
             var scoreValue = await TlService.GetScoreValueAsync(userId, settings, humanData, clientId);
             var available = GetAvailableState(serviceName, scoreValue, trafficLight);
+            
+            
             if (!available) return NotFound();
 
             string ticketId = null;
             var guid = Guid.NewGuid();
             var location = Url.Action("ResultForReport", "Service", new {id, guid});
-
-            
             
 
 
@@ -2984,6 +3120,7 @@ namespace B2C.API.V1.Controllers
             {
                 var dbEntryAsyncLogs = ServicesRepository.TdServicesAsyncLog.Where(p =>
                     p.ServiceId == id && p.UserId == userId && (p.ResultValue == null || p.ResultValue == "-1"));
+
                 if (!dbEntryAsyncLogs.Any()) //!!!! - Это не ошибка!!! Есть ли незавершенная асинхронная задача - это нужно знать уже в этой точке.
                                              //Иначе будет циклическая самооплата при повторных попытках, т. к счетчик бесплатных отчетов
                                              //сработает только при полностью выполненой задаче.
@@ -3024,7 +3161,8 @@ namespace B2C.API.V1.Controllers
                 //запустить сервис на выполнение асинхронно
                 //CreditReportForSubjectAsyncVoid(guid, userId, settings, serviceName, ticketId).ConfigureAwait(false);
                 //CreditReportForSubjectAsyncVoid(guid, userId, settings, serviceName, ticketId, humanDataList, humanDocumentsList).ConfigureAwait(false);
-                CreditReportForSubjectAsyncVoid(guid, userId, settings, serviceName, ticketId, humanData).ConfigureAwait(false);
+
+                _ = CreditReportForSubjectAsyncVoid(guid, userId, settings, serviceName, ticketId, humanData);
 
             }
             else if (serviceName == "event-informing")
@@ -3110,6 +3248,10 @@ namespace B2C.API.V1.Controllers
             }
             else if (serviceName == "credit-score-for-subject")
             {
+                //самооплата скоринга
+                await ServiceControllerUtils.CreateServicePaymentStub(clientId, serviceName, "-111",
+                            userId, ServicesRepository, HttpContext.Connection.RemoteIpAddress.ToString());
+
                 // Проверка оплаты
                 ticketId = await PaymentCheckAsync(serviceName, userId);
                 if (ticketId == null)
@@ -3139,7 +3281,7 @@ namespace B2C.API.V1.Controllers
                 var checkRes = NewReportCheck(serviceName, id, ref guid, userId, ticketId, ref location, out var timeRem, "<input-data />");
                 if (!checkRes) return NotFound(new ErrorModel("404", $"Повторный запрос возможен через {(int)timeRem} сек."));
                 //Асинхронный вызов
-                CreditScoreForSubjectByUserAsyncVoid(guid, userId, settings, serviceName, ticketId, humanData).ConfigureAwait(false);
+                _ = CreditScoreForSubjectByUserAsyncVoid(guid, userId, settings, serviceName, ticketId, humanData);
                 //return Ok();
                 //return Accepted(location, new { });
             }
@@ -3172,7 +3314,7 @@ namespace B2C.API.V1.Controllers
                 if (!checkRes) return NotFound(new ErrorModel("404", $"Повторный запрос возможен через {(int)timeRem} сек."));
 
                 //"Асинхронный" вызов калькулятора.
-                CreditCalcAsyncVoid(guid, calcData, trafficLight).ConfigureAwait(false);
+                _ = CreditCalcAsyncVoid(guid, calcData, trafficLight);
 
                 //return Accepted(location, new { });
             }
@@ -3264,7 +3406,7 @@ namespace B2C.API.V1.Controllers
                 if (!checkRes) return NotFound(new ErrorModel("404", $"Повторный запрос возможен через {(int)timeRem} сек."));
 
                 //Асинхронный вызов
-                BureauReportForSubjectAsyncVoid(guid, userId, settings, requestId, trafficLight, extendedXmlNode).ConfigureAwait(false);
+                _ = BureauReportForSubjectAsyncVoid(guid, userId, settings, requestId, trafficLight, extendedXmlNode);
             }
             else
             {
@@ -3380,13 +3522,14 @@ namespace B2C.API.V1.Controllers
                             //Сохраняем результат в БД
                             await WebUiService.InsertXmlReportResponseAsync(reportXml.DocumentElement.OuterXml);
                         }
-                        catch
+                        catch(Exception ex)
                         {
+                            _logger.LogError(ex, $"Ошибка в ${nameof(BureauReportForSubjectAsyncVoid)}");
                             serviceStatus = "-1";
                         }
                     }
 
-                    //*************** запрашиваем КО КБРС, если он существует и не был запрошен, и формируем pdf ****************
+                    //*************** запрашиваем КО БКИ КредитИнфо, если он существует и не был запрошен, и формируем pdf ****************
                     if (trafficLight != "none")
                     {
                         XmlDocument responseXml = new XmlDocument();
@@ -3408,9 +3551,9 @@ namespace B2C.API.V1.Controllers
                                     Configuration.GetValue<string>("ExternalService:creditReportForSubjectService"),
                                     userId);
                             }
-                            catch
+                            catch(Exception ex)
                             {
-                                // ignored
+                                _logger.LogError(ex, "Не удалось получить кредитный отчет для сводного отчета.");
                             }
 
                             XmlElement pdfElem = (XmlElement)responseXml.SelectSingleNode("//Pdf");
@@ -3526,7 +3669,7 @@ namespace B2C.API.V1.Controllers
             {
                 var exception = ex.Message;
                 await OrderAsyncSaver.SaveErrorAsync(guid, "-1", exception.Replace("'", "\""));
-                _logger.LogError($"Ошибка в \"асинхронном\" сервисе \"Сводный отчет\" : {exception}");
+                _logger.LogError(ex,$"Ошибка в \"асинхронном\" сервисе \"Сводный отчет\" : {exception}");
             }
         }
         
@@ -3922,19 +4065,67 @@ namespace B2C.API.V1.Controllers
             var clientId = User.GetClientId();
             try
             {
-/*
-                var humanData = new XElement("NaturalPersonSubject",
-                    new XAttribute("BirthDate", settings.HumanBirthDate.ToString("dd.MM.yyyy")));
-                foreach (var item in humanDataList)
-                    humanData.Add(new XElement("Title", new XAttribute("LastName", item.LastName), new XAttribute("FirstName", item.FirstName), new XAttribute("MiddleName", item.MiddleName)));
 
-                foreach (var item in humanDocumentList)
-                    humanData.Add(new XElement("IdentificationDocument", 
-                        new XAttribute("DocTypeID", "1"), 
-                        new XAttribute("DocNum", item.Number), 
-                        new XAttribute("DocSer", item.Seria),
-                        new XAttribute("DocDate", item.Date.ToString("dd.MM.yyyy"))));
-*/
+                //########################## Получение скоринга для добавления в КО
+
+                /*// проверить доступность услуги для пользователя
+
+                var svcScore = "credit-score-for-subject";
+                *//*var trafficLight = await TlService.GetTrafficLightAsync(userId, settings, humanData, clientId);
+                var scoreValue = await TlService.GetScoreValueAsync(userId, settings, humanData, clientId);
+                var available = GetAvailableState(svcScore, scoreValue, trafficLight);*//*
+
+                var available = true;
+
+                string scorePdf = string.Empty;
+
+                if (available)
+                {
+                    var id1 = (await ServicesRepository.TdServices.FirstOrDefaultAsync(s => s.ServiceName.Equals(svcScore))).KeyId;
+
+                    // Самооплата скоринга
+                    await ServiceControllerUtils.CreateServicePaymentStub(clientId, svcScore, "-111",
+                               userId, ServicesRepository, HttpContext.Connection.RemoteIpAddress.ToString());
+
+                    var guid = Guid.NewGuid();
+                    var location = Url.Action("ResultForReport", "Service", new { id1, guid });
+
+                    // Проверка оплаты
+                    string ticketId1 = await PaymentCheckAsync(svcScore, userId);
+
+                    if (ticketId1 == null)
+                    {
+                        ModelState.AddModelError("", "Service not paid.");
+                    }
+                    else
+                    {
+                        var checkRes = NewReportCheck(svcScore, id1, ref guid, userId, ticketId1, ref location, out var timeRem, " <input-data />");
+
+                        if (checkRes)
+                            //Асинхронный вызов
+                            scorePdf = await CreditScoreForSubjectByUserAsyncVoid(guid, userId, settings, svcScore, ticketId1, humanData);
+                    }
+
+                }*/
+
+                //####################
+
+
+
+
+                /*
+                                var humanData = new XElement("NaturalPersonSubject",
+                                    new XAttribute("BirthDate", settings.HumanBirthDate.ToString("dd.MM.yyyy")));
+                                foreach (var item in humanDataList)
+                                    humanData.Add(new XElement("Title", new XAttribute("LastName", item.LastName), new XAttribute("FirstName", item.FirstName), new XAttribute("MiddleName", item.MiddleName)));
+
+                                foreach (var item in humanDocumentList)
+                                    humanData.Add(new XElement("IdentificationDocument", 
+                                        new XAttribute("DocTypeID", "1"), 
+                                        new XAttribute("DocNum", item.Number), 
+                                        new XAttribute("DocSer", item.Seria),
+                                        new XAttribute("DocDate", item.Date.ToString("dd.MM.yyyy"))));
+                */
                 var response = await CreditReportService.GetCreditReportAsyncNew(humanData, Configuration.GetValue<string>("ExternalService:creditReportService"),
                     userId, clientId);
 
@@ -3969,6 +4160,7 @@ namespace B2C.API.V1.Controllers
 
                 if (version == "02.00") xsltFileName = "response.xsl";
                 if (version == "03.00") xsltFileName = "response.v3.xsl";
+
                 //Получение отчета в формате HTML из RESPONSE, который хранится в БД  (XSLT)
                 //var htmlDoc = await XsltTransformService.TransformXml(Configuration.GetValue<string>("ExternalService:xsltTransformService"), xmlDocCr, xsltFileName);
                 var htmlDoc = await XsltTransformService.TransformXmlOld(
@@ -3981,7 +4173,15 @@ namespace B2C.API.V1.Controllers
                     await Html2PdfService.GetPdf(Configuration.GetValue<string>("ExternalService:html2pdfServiceUrl"),
                         htmlDoc);
 
-                var reportInPdfBase64 = Convert.ToBase64String(reportInPdf, Base64FormattingOptions.InsertLineBreaks);
+
+                //var reportInPdfBase64 = Convert.ToBase64String(reportInPdf, Base64FormattingOptions.InsertLineBreaks);
+
+                var reportInPdfBase64 = (await CreditReportService.GetCreditReportPDFAsync(humanData, Configuration.GetValue<string>("ExternalService:creditReportServicePDF"),
+                     userId, clientId)).SelectSingleNode("/responseAll/bureau-credit-report/Pdf").InnerText;
+
+
+
+
 
 
                 var respPlasPdf = new XmlDocument();
@@ -4017,7 +4217,7 @@ namespace B2C.API.V1.Controllers
             {
                 var exception = ex.Message;
                 await OrderAsyncSaver.SaveErrorAsync(id, "-1", exception.Replace("'", "\""));
-                _logger.LogError($"Ошибка в \"асинхронном\" сервисе {serviceName} : {exception}");
+                _logger.LogError(ex,$"Ошибка в \"асинхронном\" сервисе {serviceName} : {exception}");
             }
 
         }
@@ -4504,11 +4704,14 @@ namespace B2C.API.V1.Controllers
             return true;
         }
 
-        private async Task CreditScoreForSubjectByUserAsyncVoid(Guid id, long userId, Settings settings, string serviceName, string ticketId, XElement humanData)
+        private async Task<string> CreditScoreForSubjectByUserAsyncVoid(Guid id, long userId, Settings settings, string serviceName, string ticketId, XElement humanData)
         {
             try
             {
+                
+                
                 var clientId = User.GetClientId();
+
                 //await Task.Delay(120000);
                 // запрос в сервис
                 /*
@@ -4589,12 +4792,21 @@ namespace B2C.API.V1.Controllers
 
                 //сохранение результата (reportID) в асинхронный лог (разблокировка повторного запроса)
                 await OrderAsyncSaver.SaveOrderAsync(id, newReportId);
+                
+                //####################
+                return xmlResponse.SelectSingleNode("//Pdf")?.ToString() ?? string.Empty;
+
+
+
             }
             catch (Exception ex) //в случае аварии пишем в результат -1
             {
                 var exception = ex.Message;
                 await OrderAsyncSaver.SaveErrorAsync(id, "-1", exception.Replace("'", "\""));
-                _logger.LogError($"Ошибка в \"асинхронном\" сервисе {serviceName} : {exception}");
+                _logger.LogError(ex,$"Ошибка в \"асинхронном\" сервисе {serviceName} : {exception}");
+
+                //###############################
+                return string.Empty;
             }
         }
 
@@ -4646,7 +4858,7 @@ namespace B2C.API.V1.Controllers
             {
                 var exception = ex.Message;
                 await OrderAsyncSaver.SaveErrorAsync(id, "-1", exception.Replace("'", "\""));
-                _logger.LogError($"Ошибка в \"асинхронном\" сервисе \"Кредитный калькулятор\" : {exception}");
+                _logger.LogError(ex,$"Ошибка в \"асинхронном\" сервисе \"Кредитный калькулятор\" : {exception}");
             }
         }
 
@@ -4664,8 +4876,9 @@ namespace B2C.API.V1.Controllers
             {
                 result = JsonConvert.DeserializeObject<T>(o.ToString());
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogError(ex, "Не удалось преобразовать JSON в модель.");
                 result = default(T);
                 ModelState.AddModelError("object", "Can't parse JSON");
                 return false;

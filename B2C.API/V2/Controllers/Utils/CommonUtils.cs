@@ -38,7 +38,7 @@ namespace B2C.API.V2.Controllers.Utils
             }
             catch (Exception ex)
             {
-                logger.LogError(
+                logger.LogError(ex,
                     $"Method CommonUtils.GetHumanList Error. По данному HID возвращаются неправильные данные - HumanID:{user.HId}, Error Message: {ex.Message}");
                 return result;
             }
@@ -96,7 +96,7 @@ namespace B2C.API.V2.Controllers.Utils
             }
             catch (Exception ex)
             {
-                logger.LogError(
+                logger.LogError(ex,
                     $"Method CommonUtils.GetHumanList Error. По данному HID возвращаются неправильные паспортные данные - HumanID:{user.HId}, Error Message: {ex.Message}, Line:28");
                 return result;
             }
@@ -158,15 +158,17 @@ namespace B2C.API.V2.Controllers.Utils
         /// <param name="result">Объект полученный в результате</param>
         /// <param name="modelState">Объект полученный в результате</param>
         /// <param name="controller">Объект полученный в результате</param>
+        /// <param name="logger">Логгер ошибок преобразования</param>
         /// <returns>Удалось ли преобразование</returns>
-        public static bool JsonParse<T>(object o, out T result, ref ModelStateDictionary modelState, ControllerBase controller)
+        public static bool JsonParse<T>(object o, out T result, ref ModelStateDictionary modelState, ControllerBase controller, ILogger logger)
         {
             try
             {
                 result = JsonConvert.DeserializeObject<T>(o.ToString());
             }
-            catch
+            catch (Exception ex)
             {
+                logger.LogError(ex, "Не удалось преобразовать JSON в модель.");
                 result = default(T);
                 modelState.AddModelError("object", "Can't parse JSON");
                 return false;

@@ -23,7 +23,7 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development"
       },
-      "applicationUrl": "http://localhost:4940/"
+      "applicationUrl": "http://localhost:4940"
     },
     "Production": {
       "commandName": "Project",
@@ -32,7 +32,7 @@
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Production"
       },
-      "applicationUrl": "http://localhost:4941/"
+      "applicationUrl": "http://localhost:4941"
     }
   }
 }

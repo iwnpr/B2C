@@ -1,6 +1,6 @@
 ﻿namespace Domain.Services
 {
-    public interface IInnSevice
+    public interface IInnService
     {
         
     }

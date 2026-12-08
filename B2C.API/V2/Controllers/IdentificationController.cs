@@ -1,3 +1,4 @@
+using Asp.Versioning;
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -158,7 +159,7 @@ namespace B2C.API.V2.Controllers
 
                 await WebUiRepository.SaveConfirmationAsync(confirmation);
 
-                await MessageSender.SendSmsAsync(model.Phone, $"Код подтверждения: {confirmation.Code}", currentUser.KeyId.ToString());
+                await MessageSender.SendSmsAsync(model.Phone, $"Подтверждение аккаунта на сайте КредитИнфо: код {confirmation.Code}", currentUser.KeyId.ToString());
                 //вызовем сервис немедленной отправки сообщений
                 await HttpExchangeService.HttpExchangeAsyncVoid("<request />", Configuration.GetValue<string>("ExternalService:sendMessages"));
 
@@ -170,9 +171,9 @@ namespace B2C.API.V2.Controllers
                 // Телефон подтвержден - сохраняем идентификацию
                 await UsersRepository.InsertUserIdentificationAsync(npSubjectInfo, userId, 2, 3);
             }
-            catch
+            catch (Exception ex)
             {
-                Logger.LogError($"Идентификация закончилась аварийно. Данные пользователя: {npSubjectInfo}. UserId: {userId}.");
+                Logger.LogError(ex, $"Идентификация закончилась аварийно. Данные пользователя: {npSubjectInfo}. UserId: {userId}.");
             }
             //Сохранение данных пользователя в сеттинги, при определенных условиях
             var setUserResult = await SetUserData(userId, currentUser, settings);
@@ -324,8 +325,9 @@ namespace B2C.API.V2.Controllers
                     DocDate = DateTime.Parse(esiaUserData.SelectSingleNode("//data/doc/@issueDate").Value)
                 };
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.LogError(ex, "Из ЕСИА получены некорректные данные.");
                 return NotFound(new ErrorModel("404", "Из ЕСИА получены некорректные данные."));
             }
 
@@ -381,8 +383,9 @@ namespace B2C.API.V2.Controllers
                     DocDate = DateTime.Parse(esiaUserData.SelectSingleNode("//data/doc/@issueDate").Value)
                 };
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.LogError(ex, "Из ЕСИА получены некорректные данные.");
                 return NotFound(new ErrorModel("404", "Из ЕСИА получены некорректные данные."));
             }
 

@@ -62,7 +62,7 @@ namespace Domain.Services
             {
                 var content = new StringContent(request.ToString(), Encoding.UTF8, "text/xml");
                 content.Headers.Add("Login", login);
-                MD5 md5 = new MD5CryptoServiceProvider();
+                MD5 md5 = MD5.Create();
                 var hashBytes = Encoding.UTF8.GetBytes(password);
                 var hash = md5.ComputeHash(hashBytes);
                 var passwordHash = Convert.ToBase64String(hash);

@@ -1,7 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Data;
-using System.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Xml;
@@ -9,6 +9,7 @@ using Domain.Abstract;
 using Domain.Data;
 using Domain.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Domain.Concrete
 {
@@ -16,11 +17,13 @@ namespace Domain.Concrete
     {
 
         private readonly BureauSubjectsContext _context;
+        private readonly ILogger<SubjectsRepository> _logger;
 
         #region Constructors
-        public SubjectsRepository(BureauSubjectsContext context)
+        public SubjectsRepository(BureauSubjectsContext context, ILogger<SubjectsRepository> logger)
         {
             _context = context;
+            _logger = logger;
         }
         #endregion
 
@@ -52,8 +55,9 @@ namespace Domain.Concrete
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogError(ex, "Ошибка при получении персональных данных по идентификатору {HumanId}.", humanId);
                 return null;
             }
             finally
@@ -115,8 +119,9 @@ namespace Domain.Concrete
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogError(ex, "Ошибка при получении документов по идентификатору {HumanId}.", humanId);
                 return null;
             }
             finally
@@ -175,8 +180,9 @@ namespace Domain.Concrete
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogError(ex, "Ошибка при получении актуального идентификатора для {HumanId}.", humanId);
                 return null;
             }
             finally
@@ -194,10 +200,8 @@ namespace Domain.Concrete
             var outXml = new XmlDocument();
             var tempBuffer = "";
             var request = $"<request hid=\"{humanId}\" />";
-
             var connection = (SqlConnection)_context.Database.GetDbConnection();
             connection.Open();
-
             using (var command = new SqlCommand("[dbo].[pex_getIdentificationData]", connection) { CommandType = CommandType.StoredProcedure })
             {
                 command.Parameters.Add("request", SqlDbType.Xml).Value = request;
@@ -209,14 +213,12 @@ namespace Domain.Concrete
                     }
                 }
             }
-
             connection.Close();
-
             if (string.IsNullOrEmpty(tempBuffer))
+            {
                 return null;
-
+            }
             outXml.LoadXml(tempBuffer);
-
             return outXml;
         }
     }

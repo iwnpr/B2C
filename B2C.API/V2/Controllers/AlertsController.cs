@@ -1,4 +1,5 @@
-﻿using System;
+using Asp.Versioning;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -247,7 +248,7 @@ namespace B2C.API.V2.Controllers
         {
             /*
             ModelStateDictionary modelState = ModelState;
-            if (!CommonUtils.JsonParse(data, out NotificationMethodsModel alertsData, ref modelState, this))
+            if (!CommonUtils.JsonParse(data, out NotificationMethodsModel alertsData, ref modelState, this, Logger))
                 return BadRequest(modelState);
 
             if (!ModelState.IsValid) return BadRequest(ModelState);

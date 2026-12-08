@@ -1,3 +1,4 @@
+using Asp.Versioning;
 ﻿using System;
 using System.Collections.Generic;
 //using System.Globalization;
@@ -96,7 +97,7 @@ namespace B2C.API.V1.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError($"Ошибка при поиске пользователя {userId} :{ex.Message}");
+                _logger.LogError(ex,$"Ошибка при поиске пользователя {userId} :{ex.Message}");
                 if (user == null) return NotFound(new ErrorModel("404", "Пользователь с указанным именем не найден"));
             }
 
@@ -120,7 +121,7 @@ namespace B2C.API.V1.Controllers
 
                 var clientId = User.GetClientId();
                 //Асинхронный запуск светофора
-                TlService.UpdateDataAsync(user.KeyId, userSettings, humanData, clientId).ConfigureAwait(false);
+                _ = TlService.UpdateDataAsync(user.KeyId, userSettings, humanData, clientId);
 
                 userIndexModel.RefreshTime = TlService.IsExpire(userId, userSettings)
                     ? Configuration.GetValue<short>("ExternalService:trafficLightRefreshTime")
@@ -158,8 +159,9 @@ namespace B2C.API.V1.Controllers
                 user = await UsersRepository.NaturalPersons.FirstOrDefaultAsync(u => u.KeyId == userId);
                 if (user == null) return StatusCode(418);
             }
-            catch
+            catch(Exception ex)
             {
+                _logger.LogError(ex, $"Ошибка в {nameof(TrafficLight)}");
                 return StatusCode(418);
             }
 
@@ -181,7 +183,7 @@ namespace B2C.API.V1.Controllers
 
                 var clientId = User.GetClientId();
                 //Асинхронный запуск светофора
-                TlService.UpdateDataAsync(user.KeyId, userSettings, humanData, clientId).ConfigureAwait(false);
+                _ = TlService.UpdateDataAsync(user.KeyId, userSettings, humanData, clientId);
 
                 refreshTime = TlService.IsExpire(userId, userSettings)
                     ? Configuration.GetValue<short>("ExternalService:trafficLightRefreshTime")
@@ -391,7 +393,7 @@ namespace B2C.API.V1.Controllers
             await WebUiRepository.SaveConfirmationAsync(confirmation);
 
             // Отправим код клиенту
-            await MessageSender.SendSmsAsync(user.MobilePhoneNumber, $"Код подтверждения: {confirmation.Code}",
+            await MessageSender.SendSmsAsync(user.MobilePhoneNumber, $"Подтверждение аккаунта на сайте КредитИнфо: код {confirmation.Code}",
                 user.KeyId.ToString());
 
             //вызовем сервис немедленной отправки сообщений
@@ -524,7 +526,7 @@ namespace B2C.API.V1.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError(
+                _logger.LogError(ex,
                     $"Do not find user in database. UserId:{userId}, Exception Message:{ex.Message}, Line:447");
                 return BadRequest();
             }
@@ -602,7 +604,7 @@ namespace B2C.API.V1.Controllers
             }
             catch (Exception ex)
             {
-                _logger.LogError($"Не находим пользователя в БД. KeyId:{userId}" + ex.Message);
+                _logger.LogError(ex,$"Не находим пользователя в БД. KeyId:{userId}" + ex.Message);
             }
 
             if (user == null) return StatusCode(418);
@@ -952,7 +954,7 @@ namespace B2C.API.V1.Controllers
                     if (typeId == "0")
                     {
                         report.Id = 0;
-                        report.Description = "отчет КБРС в формате PDF";
+                        report.Description = "отчет БКИ КредитИнфо в формате PDF";
                         reports.Add(report);
                         continue;
                     }

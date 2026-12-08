@@ -8,7 +8,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace Domain.Services
 {
-    public class InnService:IInnSevice
+    public class InnService:IInnService
     {
         private IConfiguration Configuration { get; }
 
@@ -60,7 +60,7 @@ namespace Domain.Services
                 responseXml.LoadXml(await response.Content.ReadAsStringAsync());
             }
 
-            return outXml;
+            return responseXml;
         }
     }
 }

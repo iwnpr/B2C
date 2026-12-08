@@ -58,30 +58,30 @@ namespace Domain.Data
                 entity.ToTable("td_naturalPersons");
 
                 entity.HasIndex(e => e.EmailAddress)
-                    .HasName("IX_email");
+                    .HasDatabaseName("IX_email");
 
                 entity.HasIndex(e => e.HId)
-                    .HasName("IX_hId");
+                    .HasDatabaseName("IX_hId");
 
                 entity.HasIndex(e => e.LegalPersonId)
-                    .HasName("IX_legalPersonId");
+                    .HasDatabaseName("IX_legalPersonId");
 
                 entity.HasIndex(e => e.Login)
-                    .HasName("IX_loginUnique")
+                    .HasDatabaseName("IX_loginUnique")
                     .IsUnique();
 
                 entity.HasIndex(e => e.MobilePhoneNumber)
-                    .HasName("IX_mobilePhoneNumber");
+                    .HasDatabaseName("IX_mobilePhoneNumber");
 
                 entity.HasIndex(e => e.Settings)
-                    .HasName("IX_role");
+                    .HasDatabaseName("IX_role");
 
                 entity.HasIndex(e => new { e.Login, e.Password })
-                    .HasName("IX_login")
+                    .HasDatabaseName("IX_login")
                     .IsUnique();
 
                 entity.HasIndex(e => new { e.Created, e.Surname, e.Name, e.Patronymic, e.EmailAddress, e.MobilePhoneNumber })
-                    .HasName("IX_filter");
+                    .HasDatabaseName("IX_filter");
 
                 entity.Property(e => e.KeyId).HasColumnName("keyId");
 
@@ -164,7 +164,7 @@ namespace Domain.Data
                 entity.ToTable("tr_accessLevel");
 
                 entity.HasIndex(e => e.Name)
-                    .HasName("UNQ_tr_accessLevel_name")
+                    .HasDatabaseName("UNQ_tr_accessLevel_name")
                     .IsUnique();
 
                 entity.Property(e => e.Level)

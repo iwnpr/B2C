@@ -1,7 +1,8 @@
+using Asp.Versioning;
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -157,7 +158,7 @@ namespace B2C.API.V2.Controllers
             }
             catch (Exception ex)
             {
-                Logger.LogError($"Find user process exception message:{ex.Message}, UserId:{userId}");
+                Logger.LogError(ex,$"Find user process exception message:{ex.Message}, UserId:{userId}");
                 return NotFound(new ErrorModel("404", "Ошибка сервера. Попробуйте повторить попытку позднее."));
             }
 
@@ -167,7 +168,8 @@ namespace B2C.API.V2.Controllers
             var serviceSettings = new XmlDocument();
             var serviceList = new List<ServiceSimpleModel>();
 
-            foreach (var item in ServicesRepository.TdServices)
+            var services = await ServicesRepository.TdServices.ToListAsync();
+            foreach (var item in services)
             {
                 serviceSettings.LoadXml(item.Settings);
 
@@ -2082,8 +2084,9 @@ namespace B2C.API.V2.Controllers
                                 ? file.InnerText
                                 : xmlDoc.SelectSingleNode("//pdf").InnerText);
                         }
-                        catch
+                        catch (Exception ex)
                         {
+                            Logger.LogError(ex, "Не удалось разобрать XML отчета по скорингу.");
                             return NotFound();
                         }
 
@@ -2629,7 +2632,7 @@ namespace B2C.API.V2.Controllers
                     sCrcBase = $@"{MerchantLogin}:{serviceCost}:{InvId}:{encodedBasketJson}:{MrchPass}:{"Shp_mc=2"}";
                 }
 
-                MD5CryptoServiceProvider md5 = new MD5CryptoServiceProvider();
+                var md5 = MD5.Create();
                 byte[] bSignature = md5.ComputeHash(Encoding.UTF8.GetBytes(sCrcBase));
 
                 StringBuilder sbSignature = new StringBuilder();
@@ -2905,14 +2908,14 @@ namespace B2C.API.V2.Controllers
                 //запустить сервис на выполнение асинхронно
                 //CreditReportForSubjectAsyncVoid(guid, userId, settings, serviceName, ticketId).ConfigureAwait(false);
                 //CreditReportForSubjectAsyncVoid(guid, userId, settings, serviceName, ticketId, humanDataList, humanDocumentsList).ConfigureAwait(false);
-                CreditReportForSubjectAsyncVoid(guid, userId, settings, serviceName, ticketId, humanData).ConfigureAwait(false);
+                _ = CreditReportForSubjectAsyncVoid(guid, userId, settings, serviceName, ticketId, humanData).ConfigureAwait(false);
 
             }
             else if (serviceName == "event-informing")
             {
                 // Проверка и парсинг входных данных
                 ModelStateDictionary modelState = ModelState;
-                if (!CommonUtils.JsonParse(data, out AlertsOrderModel alertsOrder, ref modelState, this))
+                if (!CommonUtils.JsonParse(data, out AlertsOrderModel alertsOrder, ref modelState, this, Logger))
                     return BadRequest(modelState);
 
                 // Проверка наличия текущей подписки и получение её параметров в XML
@@ -3021,7 +3024,7 @@ namespace B2C.API.V2.Controllers
                 var checkRes = NewReportCheck(serviceName, id, ref guid, userId, ticketId, ref location, out var timeRem, "<input-data />");
                 if (!checkRes) return NotFound(new ErrorModel("404", $"Повторный запрос возможен через {(int)timeRem} сек."));
                 //Асинхронный вызов
-                CreditScoreForSubjectByUserAsyncVoid(guid, userId, settings, serviceName, ticketId, humanData).ConfigureAwait(false);
+                _ = CreditScoreForSubjectByUserAsyncVoid(guid, userId, settings, serviceName, ticketId, humanData).ConfigureAwait(false);
                 //return Ok();
                 //return Accepted(location, new { });
             }
@@ -3039,7 +3042,7 @@ namespace B2C.API.V2.Controllers
 
                 //Проверка входных данных + валидация модели
                 ModelStateDictionary modelState = ModelState;
-                if (!CommonUtils.JsonParse(data, out CcchCommandModel ccchData, ref modelState, this))
+                if (!CommonUtils.JsonParse(data, out CcchCommandModel ccchData, ref modelState, this, Logger))
                     return BadRequest(modelState);
 
                 if (ccchData.RequestType == null) ModelState.AddModelError("CcchRequest", "The RequestType is empty.");
@@ -3116,7 +3119,7 @@ namespace B2C.API.V2.Controllers
                 if (!checkRes) return NotFound(new ErrorModel("404", $"Повторный запрос возможен через {(int)timeRem} сек."));
 
                 //Асинхронный вызов
-                BureauReportForSubjectAsyncVoid(guid, userId, settings, requestId, trafficLight, extendedXmlNode).ConfigureAwait(false);
+                _ = BureauReportForSubjectAsyncVoid(guid, userId, settings, requestId, trafficLight, extendedXmlNode).ConfigureAwait(false);
             }
             else
             {
@@ -3232,13 +3235,14 @@ namespace B2C.API.V2.Controllers
                             //Сохраняем результат в БД
                             await WebUiService.InsertXmlReportResponseAsync(reportXml.DocumentElement.OuterXml);
                         }
-                        catch
+                        catch (Exception ex)
                         {
+                            Logger.LogError(ex, $"Ошибка в {nameof(BureauReportForSubjectAsyncVoid)}.");
                             serviceStatus = "-1";
                         }
                     }
 
-                    //*************** запрашиваем КО КБРС, если он существует и не был запрошен, и формируем pdf ****************
+                    //*************** запрашиваем КО БКИ КредитИнфо, если он существует и не был запрошен, и формируем pdf ****************
                     if (trafficLight != "none")
                     {
                         XmlDocument responseXml = new XmlDocument();
@@ -3260,9 +3264,9 @@ namespace B2C.API.V2.Controllers
                                     Configuration.GetValue<string>("ExternalService:creditReportForSubjectService"),
                                     userId);
                             }
-                            catch
+                            catch (Exception ex)
                             {
-                                // ignored
+                                Logger.LogError(ex, "Не удалось получить кредитный отчет для сводного отчета.");
                             }
 
                             XmlElement pdfElem = (XmlElement)responseXml.SelectSingleNode("//Pdf");
@@ -3378,7 +3382,7 @@ namespace B2C.API.V2.Controllers
             {
                 var exception = ex.Message;
                 await OrderAsyncSaver.SaveErrorAsync(guid, "-1", exception.Replace("'", "\""));
-                Logger.LogError($"Ошибка в \"асинхронном\" сервисе \"Сводный отчет\" : {exception}");
+                Logger.LogError(ex,$"Ошибка в \"асинхронном\" сервисе \"Сводный отчет\" : {exception}");
             }
         }
         
@@ -3863,7 +3867,7 @@ namespace B2C.API.V2.Controllers
             {
                 var exception = ex.Message;
                 await OrderAsyncSaver.SaveErrorAsync(id, "-1", exception.Replace("'", "\""));
-                Logger.LogError($"Ошибка в \"асинхронном\" сервисе {serviceName} : {exception}");
+                Logger.LogError(ex,$"Ошибка в \"асинхронном\" сервисе {serviceName} : {exception}");
             }
 
         }
@@ -4438,7 +4442,7 @@ namespace B2C.API.V2.Controllers
             {
                 var exception = ex.Message;
                 await OrderAsyncSaver.SaveErrorAsync(id, "-1", exception.Replace("'", "\""));
-                Logger.LogError($"Ошибка в \"асинхронном\" сервисе {serviceName} : {exception}");
+                Logger.LogError(ex,$"Ошибка в \"асинхронном\" сервисе {serviceName} : {exception}");
             }
         }
 

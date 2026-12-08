@@ -1,3 +1,4 @@
+using Asp.Versioning;
 ﻿using System;
 using System.Collections.Generic;
 //using System.Globalization;
@@ -95,7 +96,7 @@ namespace B2C.API.V2.Controllers
             }
             catch (Exception ex)
             {
-                Logger.LogError($"Ошибка при поиске пользователя {userId} :{ex.Message}");
+                Logger.LogError(ex,$"Ошибка при поиске пользователя {userId} :{ex.Message}");
                 if (user == null) return NotFound(new ErrorModel("404", "Пользователь с указанным именем не найден"));
             }
 
@@ -117,7 +118,7 @@ namespace B2C.API.V2.Controllers
 
                 var clientId = User.GetClientId();
                 //Асинхронный запуск светофора
-                TlService.UpdateDataAsync(user.KeyId, userSettings, humanData, clientId).ConfigureAwait(false);
+                _ = TlService.UpdateDataAsync(user.KeyId, userSettings, humanData, clientId);
 
                 if (TlService.IsExpire(userId, userSettings))
                     userIndexModel.RefreshTime =
@@ -157,8 +158,9 @@ namespace B2C.API.V2.Controllers
                 user = await UsersRepository.NaturalPersons.FirstOrDefaultAsync(u => u.KeyId == userId);
                 if (user == null) return StatusCode(418);
             }
-            catch
+            catch (Exception ex)
             {
+                Logger.LogError(ex, "Ошибка при получении пользователя для расчета светофора.");
                 return StatusCode(418);
             }
 
@@ -178,7 +180,7 @@ namespace B2C.API.V2.Controllers
 
                 var clientId = User.GetClientId();
                 //Асинхронный запуск светофора
-                TlService.UpdateDataAsync(user.KeyId, userSettings, humanData, clientId).ConfigureAwait(false);
+                _ = TlService.UpdateDataAsync(user.KeyId, userSettings, humanData, clientId);
 
                 if (TlService.IsExpire(userId, userSettings))
                     refreshTime = Configuration.GetValue<short>("ExternalService:trafficLightRefreshTime");
@@ -389,7 +391,7 @@ namespace B2C.API.V2.Controllers
             await WebUiRepository.SaveConfirmationAsync(confirmation);
 
             // Отправим код клиенту
-            await MessageSender.SendSmsAsync(user.MobilePhoneNumber, $"Код подтверждения: {confirmation.Code}",
+            await MessageSender.SendSmsAsync(user.MobilePhoneNumber, $"Подтверждение аккаунта на сайте КредитИнфо: код {confirmation.Code}",
                 user.KeyId.ToString());
 
             //вызовем сервис немедленной отправки сообщений
@@ -522,7 +524,7 @@ namespace B2C.API.V2.Controllers
             }
             catch (Exception ex)
             {
-                Logger.LogError(
+                Logger.LogError(ex,
                     $"Do not find user in database. UserId:{userId}, Exception Message:{ex.Message}, Line:447");
                 return BadRequest();
             }
@@ -596,7 +598,7 @@ namespace B2C.API.V2.Controllers
             }
             catch (Exception ex)
             {
-                Logger.LogError($"Не находим пользователя в БД. KeyId:{userId}" + ex.Message);
+                Logger.LogError(ex,$"Не находим пользователя в БД. KeyId:{userId}" + ex.Message);
             }
 
             if (user == null) return StatusCode(418);
@@ -913,8 +915,6 @@ namespace B2C.API.V2.Controllers
             var agentsReports = await WebUiRepository.GetUsersForHid(reportsRequest);
             var responseNodes = agentsReports.SelectNodes("/items/item[data/@service = 'credit-report-for-subject-by-agent']");
 
-            var uu = usersPerHid;
-
             /*
             var reportsAll = await WebUiRepository.GetReportsInfo(userId);
 
@@ -947,7 +947,7 @@ namespace B2C.API.V2.Controllers
                     if (typeId == "0")
                     {
                         report.id = 0;
-                        report.description = "отчет КБРС в формате PDF";
+                        report.description = "отчет БКИ КредитИнфо в формате PDF";
                         reports.Add(report);
                         continue;
                     }

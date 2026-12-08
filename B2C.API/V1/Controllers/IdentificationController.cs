@@ -1,3 +1,4 @@
+using Asp.Versioning;
 ﻿using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -11,10 +12,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using System;
 using System.Linq;
+using System.Xml;
 using B2C.API.V1.Models;
 using B2C.API.V1.Models.ErrorModels;
 using Domain.Abstract;
 using Microsoft.Extensions.Logging;
+using Serilog.Context;
 
 namespace B2C.API.V1.Controllers
 {
@@ -94,6 +97,7 @@ namespace B2C.API.V1.Controllers
             return NotFound(new ErrorModel("404", "В данный момент сервис идентификация не доступен"));
 
             // ReSharper disable once HeuristicUnreachableCode
+            /*
             var userId = User.GetUserId();
             if (userId == -1) return Unauthorized();
 
@@ -127,13 +131,13 @@ namespace B2C.API.V1.Controllers
 
             if (response == null)
             {
-                _logger.LogError($"Find user identification return NULL, FirstName:{model.FirstName}, Phone:{model.Phone}");
+                _logger.LogError(ex,$"Find user identification return NULL, FirstName:{model.FirstName}, Phone:{model.Phone}");
                 return NotFound(new ErrorModel("404", "Ошибка сервера. Попробуйте повторить попытку позднее."));
             }
 
             if (response.DocumentElement.Attributes["status"] == null)
             {
-                _logger.LogError($"Find user identification STATUS IS NULL, FirstName:{model.FirstName}, Phone:{model.Phone}, Response XML:{response.DocumentElement.OuterXml}");
+                _logger.LogError(ex,$"Find user identification STATUS IS NULL, FirstName:{model.FirstName}, Phone:{model.Phone}, Response XML:{response.DocumentElement.OuterXml}");
                 return NotFound(new ErrorModel("404", "По предоставленным данным идентификация невозможна. Обратитесь в службу поддержки."));
             }
 
@@ -160,7 +164,7 @@ namespace B2C.API.V1.Controllers
 
                 await WebUiRepository.SaveConfirmationAsync(confirmation);
 
-                await MessageSender.SendSmsAsync(model.Phone, $"Код подтверждения: {confirmation.Code}", currentUser.KeyId.ToString());
+                await MessageSender.SendSmsAsync(model.Phone, $"Подтверждение аккаунта на сайте КредитИнфо: код {confirmation.Code}", currentUser.KeyId.ToString());
                 //вызовем сервис немедленной отправки сообщений
                 await HttpExchangeService.HttpExchangeAsyncVoid("<request />", Configuration.GetValue<string>("ExternalService:sendMessages"));
 
@@ -174,13 +178,14 @@ namespace B2C.API.V1.Controllers
             }
             catch
             {
-                _logger.LogError($"Идентификация закончилась аварийно. Данные пользователя: {npSubjectInfo}. UserId: {userId}.");
+                _logger.LogError(ex,$"Идентификация закончилась аварийно. Данные пользователя: {npSubjectInfo}. UserId: {UserId}.");
             }
             //Сохранение данных пользователя в сеттинги, при определенных условиях
             var setUserResult = await SetUserData(userId, currentUser, settings);
             if(!setUserResult) return StatusCode(424);
 
             return NoContent(); //пользователь идентифицирован
+            */
         }
 
         
@@ -295,6 +300,8 @@ namespace B2C.API.V1.Controllers
         [ProducesResponseType(typeof(ErrorModel), 404)]
         public async Task<IActionResult> EsiaGetUserData(Guid guid)
         {
+            using var esiaGuidContext = LogContext.PushProperty("EsiaGuid", guid);
+
             var userId = User.GetUserId();
             if (userId == -1) 
                 return Unauthorized();
@@ -308,33 +315,10 @@ namespace B2C.API.V1.Controllers
             if (result != null && result.Value == "not-found")
                 return StatusCode(418);
 
-            bool verified;
-            EsiaUserDataModel userDataFromEsia;
+            var error = ReadAndValidateEsiaUserData(esiaUserData, out var userDataFromEsia);
+            if (error != null)
+                return NotFound(error);
 
-            try
-            {
-                verified = bool.Parse(esiaUserData.SelectSingleNode("//data/verified-account")?.InnerText ?? "false");
-                userDataFromEsia = new EsiaUserDataModel
-                {
-                    Verified = verified,
-                    BirthDate = DateTime.Parse(esiaUserData.SelectSingleNode("//data/birthDate")?.InnerText),
-                    FirstName = esiaUserData.SelectSingleNode("//data/firstName")?.InnerText,
-                    LastName = esiaUserData.SelectSingleNode("//data/lastName")?.InnerText,
-                    MiddleName = esiaUserData.SelectSingleNode("//data/middleName")?.InnerText,
-                    DocSeria = esiaUserData.SelectSingleNode("//data/doc/@series")?.Value,
-                    DocNumber = esiaUserData.SelectSingleNode("//data/doc/@number")?.Value,
-                    DocDate = DateTime.Parse(esiaUserData.SelectSingleNode("//data/doc/@issueDate")?.Value)
-                };
-            }
-            catch
-            {
-                return NotFound(new ErrorModel("404", "Из ЕСИА получены некорректные данные."));
-            }
-
-            if (!verified)
-                return NotFound(new ErrorModel("404", "Мы не смогли Вас идентифицировать, " +
-                                                      "так как Ваш аккаунт в ЕСИА не является подтвержденным. " +
-                                                      "Предлагаем воспользоваться другими методами идентификации."));
             return Ok(userDataFromEsia);
         }
 
@@ -350,6 +334,8 @@ namespace B2C.API.V1.Controllers
         [ProducesResponseType(typeof(ErrorModel), 404)]
         public async Task<IActionResult> EsiaSetUserData(Guid guid)
         {
+            using var esiaGuidContext = LogContext.PushProperty("EsiaGuid", guid);
+
             var userId = User.GetUserId();
             if (userId == -1) return Unauthorized();
 
@@ -365,33 +351,9 @@ namespace B2C.API.V1.Controllers
                 if (result.Value == "not-found") return StatusCode(418);
             }
 
-            bool verified;
-            EsiaUserDataModel userDataFromEsia;
-
-            try
-            {
-                verified = bool.Parse(esiaUserData.SelectSingleNode("//data/verified-account")?.InnerText ?? "false");
-                userDataFromEsia = new EsiaUserDataModel
-                {
-                    Verified = verified,
-                    BirthDate = DateTime.Parse(esiaUserData.SelectSingleNode("//data/birthDate")?.InnerText),
-                    FirstName = esiaUserData.SelectSingleNode("//data/firstName")?.InnerText,
-                    LastName = esiaUserData.SelectSingleNode("//data/lastName")?.InnerText,
-                    MiddleName = esiaUserData.SelectSingleNode("//data/middleName")?.InnerText,
-                    DocSeria = esiaUserData.SelectSingleNode("//data/doc/@series")?.Value,
-                    DocNumber = esiaUserData.SelectSingleNode("//data/doc/@number")?.Value,
-                    DocDate = DateTime.Parse(esiaUserData.SelectSingleNode("//data/doc/@issueDate")?.Value)
-                };
-            }
-            catch
-            {
-                return NotFound(new ErrorModel("404", "Из ЕСИА получены некорректные данные."));
-            }
-
-            if (!verified)
-                return NotFound(new ErrorModel("404", "Мы не смогли Вас идентифицировать, " +
-                                                      "так как Ваш аккаунт в ЕСИА не является подтвержденным. " +
-                                                      "Предлагаем воспользоваться другими методами идентификации."));
+            var error = ReadAndValidateEsiaUserData(esiaUserData, out var userDataFromEsia);
+            if (error != null)
+                return NotFound(error);
 
             var subjectInfo = $"<NaturalPersonSubject BirthDate=\"{userDataFromEsia.BirthDate}\">" +
                           $"<Title LastName=\"{userDataFromEsia.LastName}\" FirstName=\"{userDataFromEsia.FirstName}\" MiddleName=\"{userDataFromEsia.MiddleName}\" />" +
@@ -439,6 +401,61 @@ namespace B2C.API.V1.Controllers
             return code;
         }
         */
+
+        private ErrorModel ReadAndValidateEsiaUserData(XmlDocument esiaUserDataXml, out EsiaUserDataModel esiaUserData)
+        {
+            const string esiaInvalidData = "Из ЕСИА получены некорректные данные.";
+            esiaUserData = null;
+            try
+            {
+                if (!bool.TryParse(esiaUserDataXml.SelectSingleNode("//data/verified-account")?.InnerText, out var verified))
+                {
+                    _logger.LogWarning("Из ЕСИА получен отсутствующий или некорректный признак подтверждения аккаунта.");
+                    return new ErrorModel("404", esiaInvalidData);
+                }
+
+                if (!verified)
+                {
+                    _logger.LogWarning("Из ЕСИА получены данные неподтверждённого аккаунта.");
+                    return new ErrorModel("404", "Мы не смогли Вас идентифицировать, " +
+                                                 "так как Ваш аккаунт в ЕСИА не является подтвержденным. " +
+                                                 "Предлагаем воспользоваться другими методами идентификации.");
+                }
+
+                if (!DateTime.TryParse(esiaUserDataXml.SelectSingleNode("//data/birthDate")?.InnerText, out var birthDate))
+                {
+                    _logger.LogWarning("Из ЕСИА получена отсутствующая или некорректная дата рождения.");
+                    return new ErrorModel("404",  "Из ЕСИА получена некорректная дата рождения. " +
+                                                  "Проверьте данные на Госуслугах или воспользуйтесь другим способом идентификации.");
+                }
+
+                if (!DateTime.TryParse(esiaUserDataXml.SelectSingleNode("//data/doc/@issueDate")?.Value, out var docDate))
+                {
+                    _logger.LogWarning("Из ЕСИА получена отсутствующая или некорректная дата выдачи документа.");
+                    return new ErrorModel("404", "Из ЕСИА получена некорректная дата выдачи документа. " +
+                                                 "Проверьте данные на Госуслугах или воспользуйтесь другим способом идентификации.");
+                }
+
+                esiaUserData = new EsiaUserDataModel
+                {
+                    Verified = verified,
+                    BirthDate = birthDate,
+                    FirstName = esiaUserDataXml.SelectSingleNode("//data/firstName")?.InnerText,
+                    LastName = esiaUserDataXml.SelectSingleNode("//data/lastName")?.InnerText,
+                    MiddleName = esiaUserDataXml.SelectSingleNode("//data/middleName")?.InnerText,
+                    DocSeria = esiaUserDataXml.SelectSingleNode("//data/doc/@series")?.Value,
+                    DocNumber = esiaUserDataXml.SelectSingleNode("//data/doc/@number")?.Value,
+                    DocDate = docDate
+                };
+            }
+            catch(Exception ex)
+            {
+                _logger.LogError(ex, esiaInvalidData);
+                return new ErrorModel("404", esiaInvalidData);
+            }
+
+            return null;
+        }
 
         private async Task<bool> SetUserData(long userId, TdNaturalPersons currentUser, Settings settings)
         {

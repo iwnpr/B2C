@@ -9,6 +9,7 @@ using System.Xml;
 using System.Xml.Linq;
 using Microsoft.Extensions.Configuration;
 using Domain.Models;
+using Microsoft.Extensions.Logging;
 
 namespace Domain.Services
 {
@@ -22,9 +23,10 @@ namespace Domain.Services
         private readonly string _trackerId;
         private readonly string _chatSubject;
         private readonly string _apiUserId;
+        private readonly ILogger<RedmineGate> _logger;
 
         #region Constructors
-        public RedmineGate(IConfiguration configuration)
+        public RedmineGate(IConfiguration configuration, ILogger<RedmineGate> logger)
         {
             _endpoint = new Uri(configuration["Redmine:endPoint"]);
             _apiKey = configuration["Redmine:apiKey"];
@@ -32,6 +34,7 @@ namespace Domain.Services
             _trackerId = configuration["Redmine:trackerId"];
             _chatSubject = configuration["Redmine:chatSubject"];
             _apiUserId = configuration["Redmine:apiUserId"];
+            _logger = logger;
         }
         #endregion
 
@@ -186,7 +189,6 @@ namespace Domain.Services
 
         public async Task<IQueryable<DbIssueModel>> GetIssuesAsync(long userId)
         {
-
             var messages = new List<DbIssueModel>();
 
             var requestUri = new Uri(_endpoint, $"/issues.xml?project_id={_projectId}&status_id=*&cf_3={userId}");
@@ -202,8 +204,9 @@ namespace Domain.Services
                 {
                     response = await client.GetAsync(requestUri);
                 }
-                catch
+                catch (Exception ex)
                 {
+                    _logger.LogError(ex, "Ошибка при получении списка обращений из Redmine для пользователя {UserId}.", userId);
                     return messages.AsQueryable();
                 }
                 responseXml.LoadXml(await response.Content.ReadAsStringAsync());

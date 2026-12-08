@@ -1,7 +1,7 @@
 ﻿using Domain.Abstract;
 using System;
 using System.Data;
-using System.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using Domain.Models;
 using System.Linq;
 using System.Threading.Tasks;
@@ -17,11 +17,11 @@ namespace Domain.Concrete
     public class WebUiRepository : IWebUiRepository
     {
         private readonly BureauWebUIContext _context;
-        private readonly ILogger<ServicesRepository> _logger;
+        private readonly ILogger<WebUiRepository> _logger;
 
         #region Constructors
 
-        public WebUiRepository(BureauWebUIContext context, ILogger<ServicesRepository> logger)
+        public WebUiRepository(BureauWebUIContext context, ILogger<WebUiRepository> logger)
         {
             _context = context;
             _logger = logger;
@@ -131,8 +131,9 @@ namespace Domain.Concrete
                         }
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
+                    _logger.LogError(ex, "Ошибка при получении списка отчетов пользователя {UserId}.", userId);
                     return null;
                 }
             }
@@ -366,7 +367,7 @@ namespace Domain.Concrete
             }
             catch(Exception ex)
             {
-                _logger.LogError("ClearTrafficLightData Error: " + ex.Message);
+                _logger.LogError(ex,"ClearTrafficLightData Error: " + ex.Message);
             }
             finally
             {
@@ -398,7 +399,7 @@ namespace Domain.Concrete
             }
             catch (Exception ex)
             {
-                _logger.LogError("GetUsersForHid Error: " + ex.Message);
+                _logger.LogError(ex,"GetUsersForHid Error: " + ex.Message);
                 return null;
             }
             finally
@@ -412,7 +413,7 @@ namespace Domain.Concrete
             }
             catch (Exception e)
             {
-                Console.WriteLine(e);
+                _logger.LogError(e, "Ошибка при разборе списка отчетов пользователей.");
                 throw;
             }
             

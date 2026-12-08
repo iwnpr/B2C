@@ -2,7 +2,7 @@
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
 using System.Data;
-using System.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -471,9 +471,9 @@ namespace Domain.Concrete
                     }
                 }
             }
-            catch (Exception e)
+            catch (Exception ex)
             {
-                _logger.LogError("GetPaymentTicket error:" + e.Message);
+                _logger.LogError(ex,"GetPaymentTicket error");
                 return null;
             }
             finally
@@ -486,10 +486,9 @@ namespace Domain.Concrete
             {
                 outXml.LoadXml(tempBuffer);
             }
-            catch (Exception e)
+            catch (Exception ex)
             {
-                _logger.LogError("GetPaymentTicket data error:" + e.Message);
-                _logger.LogError("data:" + tempBuffer);
+                _logger.LogError(ex,"GetPaymentTicket data error. Data:{data}", tempBuffer);
             }
 
             return outXml;
@@ -517,10 +516,9 @@ namespace Domain.Concrete
                     }
                 }
             }
-            catch (Exception e)
+            catch (Exception ex)
             {
-                var errMessage = e.Message;
-                var t = errMessage;
+                _logger.LogError(ex, $"{nameof(GetSubscriptions)} error.");
             }
             finally
             {

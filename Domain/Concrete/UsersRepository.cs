@@ -1,6 +1,6 @@
 ﻿using System;
 using System.Data;
-using System.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using System.Linq;
 using System.Threading.Tasks;
 using System.Xml;
@@ -9,17 +9,20 @@ using Domain.Abstract;
 using Domain.Data;
 using Domain.Models;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace Domain.Concrete
 {
     public class UsersRepository : IUsersRepository
     {
         private readonly BureauUsersContext _context;
+        private readonly ILogger<UsersRepository> _logger;
 
         #region Constructors
-        public UsersRepository(BureauUsersContext context)
+        public UsersRepository(BureauUsersContext context, ILogger<UsersRepository> logger)
         {
             _context = context;
+            _logger = logger;
         }
         #endregion
 
@@ -153,8 +156,9 @@ namespace Domain.Concrete
                         return Convert.ToInt64(humanId);
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                _logger.LogError(ex, "Ошибка при получении идентификатора физического лица для пользователя {UserId}.", userId);
                 return null;
             }
             finally

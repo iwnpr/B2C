@@ -23,8 +23,10 @@ namespace Domain.Services
                     new StringContent(input, Encoding.UTF8, "text/xml"));
                 serviceResponse = await response.Content.ReadAsByteArrayAsync();
             }
+
             return serviceResponse;
         }
+
 
         /// <summary>
         /// КО из HTML в PDF. Результат - строка.

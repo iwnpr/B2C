@@ -1,20 +1,23 @@
 ﻿using System;
 using System.Data;
-using System.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using System.Runtime.Serialization.Formatters;
 using System.Threading.Tasks;
 using System.Xml;
+using Microsoft.Extensions.Logging;
 
 namespace Domain.Services
 {
     public class WebUiService: IWebUiService
     {
         private string ConnectionString { get; }
+        private readonly ILogger<WebUiService> _logger;
 
         #region Constructors
-        public WebUiService(string connectionString)
+        public WebUiService(string connectionString, ILogger<WebUiService> logger)
         {
             ConnectionString = connectionString;
+            _logger = logger;
         }
         #endregion
 
@@ -142,10 +145,9 @@ namespace Domain.Services
                             }
                         }
                     }
-                    catch (DataException ex) //TODO как бы это записать в лог......
+                    catch (DataException ex)
                     {
-                        var hhh = ex.Message;
-                        var tt = hhh;
+                        _logger.LogError(ex, $"Ошибка в {nameof(GetReportsInfoForUser)}.");
                     }
                 }
             }
@@ -179,9 +181,7 @@ namespace Domain.Services
                     }
                     catch (DataException ex)
                     {
-                        var hhh = ex.Message;
-                        var tt = hhh;
-
+                        _logger.LogError(ex, $"Ошибка в {nameof(GetCostRequestStatus)}.");
                     }
 
                 }

@@ -1,14 +1,13 @@
-﻿using System;
+using Asp.Versioning;
+using System;
 using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
-using System.Linq.Expressions;
 using System.Net.Mail;
 using System.Security.Claims;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Xml;
-using B2C.API.V2.Controllers.Utils;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
@@ -20,7 +19,6 @@ using Domain.Abstract;
 using Domain.Models;
 using Domain.Services;
 using B2C.API.V2.Models.ErrorModels;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.Extensions.Logging;
 
 namespace B2C.API.V2.Controllers
@@ -154,7 +152,7 @@ namespace B2C.API.V2.Controllers
 
             if (isPhone)
             {
-                await MessageSender.SendSmsAsync(model.Username, $"Код подтверждения: {confirmation.Code}", user.KeyId.ToString());
+                await MessageSender.SendSmsAsync(model.Username, $"Подтверждение аккаунта на сайте КредитИнфо: код {confirmation.Code}", user.KeyId.ToString());
                 //вызовем сервис немедленной отправки сообщений
                 await HttpExchangeService.HttpExchangeAsyncVoid("<request />", Configuration.GetValue<string>("ExternalService:sendMessages"));
             }
@@ -206,7 +204,7 @@ namespace B2C.API.V2.Controllers
             }
             catch (Exception ex)
             {
-                Logger.LogError($"Ошибка при поиске пользователя {username} :{ex.Message}");
+                Logger.LogError(ex,$"Ошибка при поиске пользователя {username} :{ex.Message}");
                 if (user == null) return NotFound(new ErrorModel("404", "Пользователь с указанным именем не найден"));
             }
 
@@ -304,7 +302,7 @@ namespace B2C.API.V2.Controllers
             }
             catch (Exception ex)
             {
-                Logger.LogError($"Find user process exception message:{ex.Message}, Login:{model.Username}");
+                Logger.LogError(ex,$"Find user process exception message:{ex.Message}, Login:{model.Username}");
                 return NotFound(new ErrorModel("404", "Ошибка сервера. Попробуйте повторить попытку позднее."));
             }
 
@@ -321,9 +319,9 @@ namespace B2C.API.V2.Controllers
                 {
                     tempSettings = new Settings(userWithoutPassword.Settings);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    Logger.LogError($"Ошибочный XML в 'settings'. UserId:{userWithoutPassword.KeyId}");
+                    Logger.LogError(ex, $"Ошибочный XML в 'settings'. UserId:{userWithoutPassword.KeyId}");
                 }
 
                 if (!string.IsNullOrEmpty(tempSettings.TempPassword))
@@ -362,9 +360,9 @@ namespace B2C.API.V2.Controllers
                 {
                     settingsXml.LoadXml(user.Settings);
                 }
-                catch
+                catch (Exception ex)
                 {
-                    Logger.LogError($"Ошибочный XML в 'settings'. UserId:{user.KeyId}, Line 344");
+                    Logger.LogError(ex, $"Ошибочный XML в 'settings'. UserId:{user.KeyId}, Line 344");
                     //todo - может быть созлать новые сетинги????
                 }
 
@@ -373,9 +371,9 @@ namespace B2C.API.V2.Controllers
                 {
                     confirmAttribute = settingsXml.DocumentElement.GetAttribute("account-confirmed");
                 }
-                catch
+                catch (Exception ex)
                 {
-                    Logger.LogError($"Ошибочный XML в 'settings'. Settings: {user.Settings}. UserId: {user.KeyId}, Line 498");
+                    Logger.LogError(ex, $"Ошибочный XML в 'settings'. Settings: {user.Settings}. UserId: {user.KeyId}, Line 498");
                 }
 
                 if (string.IsNullOrEmpty(confirmAttribute)) // пользователь залогинился, а сеттингов нет - создаем сеттинги (при условии, что он идентифицирован)
@@ -508,9 +506,9 @@ namespace B2C.API.V2.Controllers
             {
                 settingsXml.LoadXml(user.Settings);
             }
-            catch
+            catch (Exception ex)
             {
-                Logger.LogError($"Ошибочный XML в 'settings'. UserId:{user.KeyId}, Line 483");
+                Logger.LogError(ex, $"Ошибочный XML в 'settings'. UserId:{user.KeyId}, Line 483");
                 //todo - может быть созлать новые сетинги????
             }
 
@@ -519,9 +517,9 @@ namespace B2C.API.V2.Controllers
             {
                 confirmAttribute = settingsXml.DocumentElement.GetAttribute("account-confirmed");
             }
-            catch
+            catch (Exception ex)
             {
-                Logger.LogError($"Ошибочный XML в 'settings'. Settings: {user.Settings}. UserId: {user.KeyId}, Line 498");
+                Logger.LogError(ex, $"Ошибочный XML в 'settings'. Settings: {user.Settings}. UserId: {user.KeyId}, Line 498");
             }
 
             if (string.IsNullOrEmpty(confirmAttribute)) // пользователь ввел телефон или e-mail из бд, а сеттингов нет - создаем сеттинги (при условии, что он идентифицирован)
@@ -579,15 +577,15 @@ namespace B2C.API.V2.Controllers
             // Вышлем новый пароль пользователю
             if (isEmail)
             {
-                var message = "<p><b>Уважаемый клиент!</b></p><p>Ваш новый временный пароль КБРС: " +
+                var message = "<p><b>Уважаемый клиент!</b></p><p>Ваш новый временный пароль БКИ КредитИнфо: " +
                               $"<b>{settings.TempPassword}</b><br />В целях безопасности Вашего аккаунта необходимо сменить временный пароль после входа.</p>";
 
-                await MessageSender.SendEmailAsync(new MailAddress(contact, user.Caption), "Кредитное бюро Русский Стандарт: Новый пароль", message, user.KeyId.ToString());
+                await MessageSender.SendEmailAsync(new MailAddress(contact, user.Caption), "Бюро Кредитных Историй КредитИнфо: Новый пароль", message, user.KeyId.ToString());
             }
             
             if(isPhone)
             {
-                var message = $"Уважаемый клиент! Ваш новый временный пароль КБРС: {settings.TempPassword}. В целях безопасности Вашего аккаунта необходимо сменить временный пароль после входа.";
+                var message = $"Временный пароль КредитИнфо: {settings.TempPassword}. Смените после входа.";
 
                 await MessageSender.SendSmsAsync(contact, message, user.KeyId.ToString());
                 //вызовем сервис немедленной отправки сообщений
@@ -629,7 +627,7 @@ namespace B2C.API.V2.Controllers
                 claims.Add(new Claim("client-id", clientId.ToString()));
             }
 
-            if (string.IsNullOrWhiteSpace(settings.Role))
+            if (!string.IsNullOrWhiteSpace(settings.Role))
             {
                 claims.Add(new Claim("roles", settings.Role));
             }

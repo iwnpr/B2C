@@ -29,7 +29,7 @@ namespace B2C.API.V1.Controllers.Utils
             }
             catch (Exception ex)
             {
-                logger.LogError(
+                logger.LogError(ex,
                     $"Method CommonUtils.GetHumanList Error. По данному HID возвращаются неправильные данные - HumanID:{user.HId}, Error Message: {ex.Message}");
                 return result;
             }
@@ -87,7 +87,7 @@ namespace B2C.API.V1.Controllers.Utils
             }
             catch (Exception ex)
             {
-                logger.LogError(
+                logger.LogError(ex,
                     $"Method CommonUtils.GetHumanList Error. По данному HID возвращаются неправильные паспортные данные - HumanID:{user.HId}, Error Message: {ex.Message}, Line:28");
                 return result;
             }

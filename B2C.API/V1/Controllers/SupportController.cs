@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+using Asp.Versioning;
+using System.Collections.Generic;
 using System.Linq;
 using System.Net.Mail;
 using System.Threading.Tasks;
@@ -27,14 +28,16 @@ namespace B2C.API.V1.Controllers
         private IUsersRepository UsersRepository { get; }
         private readonly IWebUiRepository _webUiRepository;
         private IRedmineGate RedmineGate { get; }
+        private IHeskGate HeskGate { get; }
         private readonly ILogger<SupportController> _logger;
 
         #region Constructors
-        public SupportController(IUsersRepository usersRepository, IRedmineGate redmineGate, ILogger<SupportController> logger, IWebUiRepository webUiRepository)
+        public SupportController(IUsersRepository usersRepository, IRedmineGate redmineGate, IHeskGate heskGate, ILogger<SupportController> logger, IWebUiRepository webUiRepository)
         {
             UsersRepository = usersRepository;
             _webUiRepository = webUiRepository;
             RedmineGate = redmineGate;
+            HeskGate = heskGate;
             _logger = logger;
         }
         #endregion
@@ -120,12 +123,20 @@ namespace B2C.API.V1.Controllers
 
             var result = new List<IssueSimpleModel>();
 
-            foreach (var item in await RedmineGate.GetIssuesAsync(userId))
+            /*foreach (var item in await RedmineGate.GetIssuesAsync(userId))
+            {
+                if (item.Subject == "Чат") continue;
+                if (item.Status == "Выполнена") item.Status = "Закрыта";
+                result.Add((IssueSimpleModel)item);
+            }*/
+
+            foreach (var item in await HeskGate.GetIssuesAsync(userId))
             {
                 if (item.Subject == "Чат") continue;
                 if (item.Status == "Выполнена") item.Status = "Закрыта";
                 result.Add((IssueSimpleModel)item);
             }
+
 
             _logger.LogInformation($"End processing request: {Request.Path}");
 
@@ -152,11 +163,19 @@ namespace B2C.API.V1.Controllers
 
             var result = new IssueModel();
 
-            foreach (var item in await RedmineGate.GetIssuesAsync(userId))
+            /*foreach (var item in await RedmineGate.GetIssuesAsync(userId))
             {
                 if(item.Id != id) continue;
                 if (item.Status == "Выполнена") item.Status = "Закрыта";
                 result = (IssueModel) item;
+                break;
+            }*/
+
+            foreach (var item in await HeskGate.GetIssuesAsync(userId))
+            {
+                if (item.Id != id) continue;
+                if (item.Status == "Выполнена") item.Status = "Закрыта";
+                result = (IssueModel)item;
                 break;
             }
 
@@ -191,10 +210,10 @@ namespace B2C.API.V1.Controllers
             await _webUiRepository.InsertSupportTicket(model.Subject, user.KeyId, user.EmailAddress, model.Question);
 
             if (user.EmailAddress != null && userSettings.EmailConfirmed)
-                await RedmineGate.CreateIssueAsync(userId, new MailAddress(user.EmailAddress, user.Caption), user.Caption,
+                await HeskGate.CreateIssueAsync(userId, new MailAddress(user.EmailAddress, user.Caption), user.Caption,
                     model.Subject, model.Question);
             else
-                await RedmineGate.CreateIssueAsync(userId, null, user.Caption,
+                await HeskGate.CreateIssueAsync(userId, null, user.Caption,
                     model.Subject, model.Question);
 
             return NoContent();

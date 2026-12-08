@@ -16,8 +16,15 @@ namespace Domain.Services
         Task<XmlDocument> GetCreditReportAsyncNew(XElement humanData,
             string serviceUrl, long userId, int externalClientId);
 
+
+
         //Все методы для сводного отчета тоже будут здесь.
         Task<XmlDocument> GetCreditReportForComplexReportAsync(string inputXml, string serviceUrl, long userId);
+
+        //***************************************//
+        Task<XmlDocument> GetCreditReportPDFAsync(XElement humanData, string serviceUrl, long userId, int externalClientId);
+        //***************************************//
+
 
 
 

@@ -1,3 +1,4 @@
+﻿using Asp.Versioning;
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -67,7 +68,7 @@ namespace B2C.API.V2.Controllers
             }
             catch (Exception ex)
             {
-                Logger.LogError($"Find user process exception message:{ex.Message}, UserId:{userId}");
+                Logger.LogError(ex,$"Find user process exception message:{ex.Message}, UserId:{userId}");
                 return NotFound(new ProblemDetails {Title = "Data Base Server Error", Status = 404}); // это новая фича версии 2.2. Надо бы вкрячить повсеместно вместо ErrorModel!!!! TODO 
             }
 
@@ -113,7 +114,7 @@ namespace B2C.API.V2.Controllers
             }
             catch (Exception ex)
             {
-                Logger.LogError($"Find user process exception message:{ex.Message}, UserId:{userId}");
+                Logger.LogError(ex,$"Find user process exception message:{ex.Message}, UserId:{userId}");
                 return NotFound(new ProblemDetails { Title = "Data Base Server Error", Status = 404 }); // это новая фича версии 2.2. Надо бы вкрячить повсеместно вместо ErrorModel!!!! TODO 
             }
 

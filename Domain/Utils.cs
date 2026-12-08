@@ -19,7 +19,7 @@ namespace Domain
             var bytes = Encoding.Unicode.GetBytes(str);
 
             // Создаем объект шифрования
-            var csp = new MD5CryptoServiceProvider();
+            var csp = MD5.Create();
 
             // Вычисляем хеш-представление в байтах
             var byteHash = csp.ComputeHash(bytes);

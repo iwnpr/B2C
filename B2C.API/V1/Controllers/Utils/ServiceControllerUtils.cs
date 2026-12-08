@@ -74,6 +74,7 @@ namespace B2C.API.V1.Controllers.Utils
             var humanDocumentsList = await CommonUtils.GetHumanDocuments(settings, subjectsRepository, logger, user, usersRepository);
             var humanData = new XElement("NaturalPersonSubject",
                 new XAttribute("BirthDate", settings.HumanBirthDate.ToString("dd.MM.yyyy")));
+            
             foreach (var item in humanDataList)
                 humanData.Add(new XElement("Title", new XAttribute("LastName", item.LastName), new XAttribute("FirstName", item.FirstName), new XAttribute("MiddleName", item.MiddleName)));
 
@@ -83,6 +84,25 @@ namespace B2C.API.V1.Controllers.Utils
                     new XAttribute("DocNum", item.Number),
                     new XAttribute("DocSer", item.Seria),
                     new XAttribute("DocDate", item.Date.ToString("dd.MM.yyyy"))));
+
+            /*Забираем данные пользователя только выбранные по умолчанию 16.05.2023*/
+            
+            humanData = new XElement("NaturalPersonSubject",
+                new XAttribute("BirthDate", settings.HumanBirthDate.ToString("dd.MM.yyyy")),
+                new XElement("Title",
+                    new XAttribute("LastName", settings.HumanLastName),
+                    new XAttribute("FirstName", settings.HumanFirstName),
+                    new XAttribute("MiddleName", settings.HumanMiddleName)),
+                new XElement("IdentificationDocument",
+                        new XAttribute("DocTypeID", "1"),
+                        new XAttribute("DocNum", settings.DocumentNumber),
+                        new XAttribute("DocSer", settings.DocumentSeries),
+                        new XAttribute("DocDate", settings.DocumentDate.ToString("dd.MM.yyyy"))));
+
+
+
+
+
             return humanData;
         }
     }

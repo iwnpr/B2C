@@ -1,6 +1,6 @@
 ﻿using System;
 using System.Data;
-using System.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using System.Net.Http;
 using System.Text;
 using System.Threading.Tasks;
@@ -23,11 +23,13 @@ namespace Domain.Services
     public class TlService : ITlService
     {
         private IConfiguration Configuration { get; }
+        private readonly ILogger<TlService> _logger;
 
         #region Constructors
-        public TlService(IConfiguration configuration)
+        public TlService(IConfiguration configuration, ILogger<TlService> logger)
         {
             Configuration = configuration;
+            _logger = logger;
         }
         #endregion
 
@@ -103,6 +105,7 @@ namespace Domain.Services
             using (var client = new HttpClient())
             {
                 var response = await client.PostAsync($"{Configuration.GetValue<string>("ExternalService:trafficLightService")}?user-id={userId}",
+                //var response = await client.PostAsync($"{Configuration.GetValue<string>("ExternalService:trafficLightService")}",
                     new StringContent(request.ToString(), Encoding.UTF8, "application/xml"));
                 var responseString = await response.Content.ReadAsStringAsync();
 
@@ -255,9 +258,9 @@ namespace Domain.Services
                     //}
                 }
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                // ignored
+                _logger.LogError(ex, "Ошибка при сохранении настроек пользователя {UserId}.", userId);
             }
 
             return result;

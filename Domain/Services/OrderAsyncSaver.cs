@@ -1,19 +1,22 @@
 ﻿using System;
 using System.Data;
-using System.Data.SqlClient;
+using Microsoft.Data.SqlClient;
 using System.Threading.Tasks;
 using System.Xml.Linq;
+using Microsoft.Extensions.Logging;
 
 namespace Domain.Services
 {
     public class OrderAsyncSaver:IOrderAsyncSaver
     {
         private string ConnectionString { get; }
+        private readonly ILogger<OrderAsyncSaver> _logger;
 
         #region Constructors
-        public OrderAsyncSaver(string connectionString)
+        public OrderAsyncSaver(string connectionString, ILogger<OrderAsyncSaver> logger)
         {
             ConnectionString = connectionString;
+            _logger = logger;
         }
         #endregion
 
@@ -43,9 +46,9 @@ namespace Domain.Services
                     }
                 }
 
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    // ignored
+                    _logger.LogError(ex, "Ошибка при сохранении результата заказа {OrderId}.", id);
                 }
                 finally
                 {
@@ -92,9 +95,9 @@ namespace Domain.Services
                     }
                 }
 
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    // ignored
+                    _logger.LogError(ex, "Ошибка при сохранении старого заказа пользователя {UserId}.", userId);
                 }
                 finally
                 {
@@ -150,9 +153,9 @@ namespace Domain.Services
                     }
                 }
 
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    // ignored
+                    _logger.LogError(ex, "Ошибка при сохранении ошибки заказа {OrderId}.", id);
                 }
                 finally
                 {
@@ -225,9 +228,9 @@ namespace Domain.Services
                     }
                 }
 
-                catch (Exception)
+                catch (Exception ex)
                 {
-                    // ignored
+                    _logger.LogError(ex, "Ошибка при обновлении времени заказа {OrderId}.", id);
                 }
                 finally
                 {

@@ -8,7 +8,7 @@ namespace Domain.Data
         public virtual DbSet<TdServices> TdServices { get; set; }
         public virtual DbSet<TdPrices> TdPrices { get; set; }
         public virtual DbSet<TdServicesAsyncLog> TdServicesAsyncLog { get; set; }
-        public virtual DbQuery<TeAsyncLogAndCode> TeAsyncLogAndCode { get; set; } //!!! Это ("DbQuery") ключевой момент для пользования view в EF (https://www.learnentityframeworkcore.com/query-types)
+        public virtual DbSet<TeAsyncLogAndCode> TeAsyncLogAndCode { get; set; }
 
         public BureauServicesContext(DbContextOptions<BureauServicesContext> options) : base(options)
         {}
@@ -109,8 +109,11 @@ namespace Domain.Data
                     .HasMaxLength(1000)
                     .IsUnicode(false);
             });
-            //Если просто словами - объявление читается как запрос к view.
-            modelBuilder.Query<TeAsyncLogAndCode>().ToView("te_async_log_with_payment_code");
+            modelBuilder.Entity<TeAsyncLogAndCode>(e =>
+            {
+                e.HasNoKey();
+                e.ToView("te_async_log_with_payment_code");
+            });
         }
     }
 }

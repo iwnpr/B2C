@@ -20,12 +20,12 @@ namespace Domain.Data
                 entity.ToTable("te_confirmation-list");
 
                 entity.HasIndex(e => e.Created)
-                    .HasName("IDX_te_confirmation-list_created");
+                    .HasDatabaseName("IDX_te_confirmation-list_created");
 
                 entity.HasIndex(e => e.Type);
 
                 entity.HasIndex(e => new { e.Type, e.Code })
-                    .HasName("IDX_te_confirmation-list_type_code");
+                    .HasDatabaseName("IDX_te_confirmation-list_type_code");
 
                 entity.Property(e => e.KeyId).HasColumnName("key-id");
 
