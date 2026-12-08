@@ -1,0 +1,2 @@
+<?php
+$modx->sendRedirect($url);
