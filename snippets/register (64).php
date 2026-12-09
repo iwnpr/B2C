@@ -68,9 +68,24 @@ if ($hook->getValue('code') != '')
         $response = $modx->runSnippet('send-post-request',array(
             'url_path' => $url,
             'body' => json_encode($body),
+            'json' => true,
             ));
-        
-        $_SESSION['token'] = json_decode($response)->accessToken;
+
+        if ($_SESSION['header'] != '200' || empty($response['accessToken']))
+        {
+            // Регистрация завершилась, даже если API отклонил автоматический вход.
+            if (!empty($response['error']['message'])) {
+                $error = $response['error']['message'];
+            } elseif ($_SESSION['header'] == '403') {
+                $error = 'Вход запрещён. Аккаунт заблокирован.';
+            } else {
+                $error = 'Сервис входа не вернул корректный ответ. Попробуйте позже на странице входа.';
+            }
+            $hook->addError('registration', 'Регистрация подтверждена. '.$error);
+            return false;
+        }
+
+        $_SESSION['token'] = $response['accessToken'];
         
         $modx->sendRedirect('services');
         return '';

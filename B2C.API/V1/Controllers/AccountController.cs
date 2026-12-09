@@ -9,6 +9,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Xml;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.EntityFrameworkCore;
@@ -292,13 +293,13 @@ namespace B2C.API.V1.Controllers
         /// <param name="model">Имя пользователя и пароль</param>
         /// <returns>Токен для аутентификации запросов</returns>
         /// <response code="400">Ошибка в имени пользователя или пароле</response>
-        /// <response code="403">Вход запрещен (Аккаунт заблокирован)</response>
+        /// <response code="403">Аккаунт заблокирован или электронная почта не подтверждена</response>
         /// <response code="404">Указаны неправильные имя пользователя и (или) пароль</response>
         /// <response code="424">Аккаунт не подтвержден</response>
         [HttpPost("Login")]
         [ProducesResponseType(typeof(TokenModel), 200)]
         [ProducesResponseType(typeof(ModelStateDictionary), 400)]
-        [ProducesResponseType(403)]
+        [ProducesResponseType(typeof(ErrorModel), StatusCodes.Status403Forbidden)]
         [ProducesResponseType(typeof(ErrorModel), 404)]
         [ProducesResponseType(typeof(ErrorModel), 424)]
         public async Task<IActionResult> Login([FromBody]LoginModel model)
@@ -344,6 +345,15 @@ namespace B2C.API.V1.Controllers
                 {
                     if (tempSettings.TempPassword == model.Password) // если юзер ввел правильный новый пароль 
                     {
+                        if (userWithoutPassword.AccessLevel == -1) return Forbid();
+
+                        // Отказ во входе не должен расходовать временный пароль.
+                        if (!tempSettings.EmailConfirmed)
+                        {
+                            return StatusCode(StatusCodes.Status403Forbidden,
+                                new ErrorModel(UserUtils.EmailNotConfirmedCode, UserUtils.EmailNotConfirmedMessage));
+                        }
+
                         //перезаписываем временный пароль на постоянный
                         userWithoutPassword.Password = model.Password;
                         //убиваем временный пароль
@@ -370,6 +380,8 @@ namespace B2C.API.V1.Controllers
             }
             else  
             {
+                if (user.AccessLevel == -1) return Forbid();
+
                 // Проверяем пользователя на наличие Settings, соответствующих B2C-API. Если сеттингов нет - для идентифицированного пользователя создаем.
                 var settingsXml = new XmlDocument();
                 try
@@ -382,30 +394,30 @@ namespace B2C.API.V1.Controllers
                     //todo - может быть создать новые сеттинги????
                 }
 
-                var confirmAttribute = "";
-                try
+                // При инициализации старой учётной записи может быть доступен только адрес.
+                var emailConfirmed = UserUtils.HasConfirmedEmail(settingsXml);
+                if (!emailConfirmed)
                 {
-                    confirmAttribute = settingsXml.DocumentElement?.GetAttribute("account-confirmed");
+                    return StatusCode(StatusCodes.Status403Forbidden,
+                        new ErrorModel(UserUtils.EmailNotConfirmedCode, UserUtils.EmailNotConfirmedMessage));
                 }
-                catch(Exception ex)
-                {
-                    _logger.LogError(ex, $"Ошибочный XML в 'settings'. Settings: {user.Settings}. UserId: {user.KeyId}, Line 498");
-                }
+
+                var confirmAttribute = settingsXml.DocumentElement.GetAttribute("account-confirmed");
 
                 if (string.IsNullOrEmpty(confirmAttribute)) // пользователь залогинился, а сеттингов нет - создаем сеттинги (при условии, что он идентифицирован)
                 {
                     var userHid = user.HId;
                     if(userHid != null)
                     {
-                        if (!await CreatePersonalDataFromIdentification((long) userHid, user)) // создание сеттингов с личными данными по идентификации.
+                        if (!await CreatePersonalDataFromIdentification((long) userHid, user, emailConfirmed)) // создание сеттингов с личными данными по идентификации.
                         {//если данные в te_events информация не найдена и сеттинги не созданы - создаем сеттинги без личных данных   
                             settings = new Settings
                             {
-                                AccountConfirmed = true
+                                AccountConfirmed = true,
+                                EmailConfirmed = emailConfirmed
                             };
                             if (!string.IsNullOrEmpty(user.EmailAddress))
                             {
-                                settings.EmailConfirmed = true;
                                 settings.DeliveryMethod = DeliveryMethodType.Email;
                             }
                             if (!string.IsNullOrEmpty(user.MobilePhoneNumber))
@@ -434,9 +446,6 @@ namespace B2C.API.V1.Controllers
 
             if(settings == null)
                 settings = new Settings(user.Settings);
-
-            // Заблокирован
-            if (user.AccessLevel == -1) return Forbid();
 
             // Аккаунт не подтвержден
             if (!settings.AccountConfirmed) return StatusCode(424, new ErrorModel("424", "Аккаунт не подтвержден"));
@@ -542,19 +551,20 @@ namespace B2C.API.V1.Controllers
 
             if (string.IsNullOrEmpty(confirmAttribute)) // пользователь ввел телефон или e-mail из бд, а сеттингов нет - создаем сеттинги (при условии, что он идентифицирован)
             {
-                // Данные есть - идентифицированному пользователю - хорошие сеттинги. Неидентифицированному - плохие (по умолчанию) :)
+                // Запрос временного пароля сохраняет прежний статус почты.
+                var emailConfirmed = UserUtils.HasConfirmedEmail(settingsXml);
                 var userHid = user.HId;
                 if (userHid != null)
                 {
-                    if (!await CreatePersonalDataFromIdentification((long)userHid, user)) // создание сеттингов по идентификации.
+                    if (!await CreatePersonalDataFromIdentification((long)userHid, user, emailConfirmed)) // создание сеттингов по идентификации.
                     {//если данные в te_events информация не найдена или она некорректна - создаем сеттинги без личных данных, но аккаунт подтверждаем
                         var newSettings = new Settings
                         {
-                            AccountConfirmed = true
+                            AccountConfirmed = true,
+                            EmailConfirmed = emailConfirmed
                         };
                         if (isEmail)
                         {
-                            newSettings.EmailConfirmed = true;
                             newSettings.DeliveryMethod = DeliveryMethodType.Email;
                         }
                         if (isPhone)
@@ -569,7 +579,7 @@ namespace B2C.API.V1.Controllers
                 }
                 else
                 {
-                    user.Settings = new Settings().InnerXml;
+                    user.Settings = new Settings { EmailConfirmed = emailConfirmed }.InnerXml;
                     await UsersRepository.SaveNaturalPersonAsync(user);
                 }
             }
@@ -674,7 +684,8 @@ namespace B2C.API.V1.Controllers
         }
         */
 
-        private async Task<bool> CreatePersonalDataFromIdentification(long hid, TdNaturalPersons user)
+        // Данные идентификации не меняют ранее сохранённый статус почты.
+        private async Task<bool> CreatePersonalDataFromIdentification(long hid, TdNaturalPersons user, bool emailConfirmed)
         {
             var identificationData = await SubjectsRepository.GetIdentificationData(hid);
             if (identificationData == null) 
@@ -717,7 +728,7 @@ namespace B2C.API.V1.Controllers
                     {
                         PhoneConfirmed = true,
                         AccountConfirmed = true,
-                        EmailConfirmed = false,
+                        EmailConfirmed = emailConfirmed,
                         DeliveryMethod = DeliveryMethodType.Phone,
                         TrafficLight = "none",
                         TrafficLightTimestamp = DateTime.MinValue,

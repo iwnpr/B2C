@@ -2,11 +2,23 @@
 using System.Linq;
 using System.Net.Mail;
 using System.Security.Claims;
+using System.Xml;
 
 namespace B2C.API
 {
     public static class UserUtils
     {
+        // Один код отказа позволяет обоим клиентам распознать неподтверждённую почту.
+        internal const string EmailNotConfirmedCode = "email-not-confirmed";
+        internal const string EmailNotConfirmedMessage = "Вход невозможен: электронная почта не подтверждена. Обратитесь в службу поддержки.";
+
+        // В старых настройках атрибут мог отсутствовать.
+        internal static bool HasConfirmedEmail(XmlDocument settings)
+        {
+            var value = settings.DocumentElement?.GetAttribute("email-confirmed");
+            return bool.TryParse(value, out var confirmed) && confirmed;
+        }
+
         /// <summary>
         /// Получить Id пользователя
         /// </summary>
