@@ -696,11 +696,14 @@ namespace B2C.API.V2.Controllers
             if (user.HId == null) return StatusCode(424, new ErrorModel("424", "Необходима идентификация"));
             
             var settings = new Settings(user.Settings);
-            //var result = new List<RequestDocumentModel>();
+            var documents = await CommonUtils.GetHumanDocuments(settings, SubjectsRepository, Logger, user, UsersRepository);
 
-            var result = await CommonUtils.GetHumanDocuments(settings, SubjectsRepository, Logger, user, UsersRepository);
-            
-            return Ok(result.AsEnumerable());
+            // Один паспорт может прийти из БКИ с разными типами, поэтому сохраняем ID выбранного варианта.
+            var uniqueDocuments = documents
+                .GroupBy(document => (document.Seria, document.Number, IssueDate: document.Date.Date))
+                .Select(group => group.FirstOrDefault(document => document.Default) ?? group.First());
+
+            return Ok(uniqueDocuments);
         }
 
         /// <summary>
