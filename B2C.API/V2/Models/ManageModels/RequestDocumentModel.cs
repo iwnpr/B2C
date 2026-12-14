@@ -30,6 +30,9 @@ namespace B2C.API.V2.Models.ManageModels
         /// </summary>
         public bool Default { get; set; } = false;
 
+        // Код типа нужен для выбора записи, когда реквизиты паспортов совпадают.
+        internal string TypeCode { get; private set; }
+
         public static explicit operator RequestDocumentModel(DbDocumentModel obj)
         {
             return new RequestDocumentModel
@@ -37,7 +40,8 @@ namespace B2C.API.V2.Models.ManageModels
                 Id = obj.Id,
                 Seria = obj.Seria,
                 Number = obj.Number,
-                Date = obj.Date
+                Date = obj.Date,
+                TypeCode = obj.Type
             };
         }
     }

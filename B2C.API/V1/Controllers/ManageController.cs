@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using System.Xml;
 //using System.Xml.Linq;
 //using System.Xml.Linq;
+using B2C.API.Controllers.Utils;
 using B2C.API.V1.Controllers.Utils;
 using B2C.API.V1.Models;
 using B2C.API.V1.Models.ErrorModels;
@@ -704,10 +705,11 @@ namespace B2C.API.V1.Controllers
             var settings = new Settings(user.Settings);
             var documents = await CommonUtils.GetHumanDocuments(settings, SubjectsRepository, _logger, user, UsersRepository);
 
-            // Один паспорт может прийти из БКИ с разными типами, поэтому сохраняем ID выбранного варианта.
+            // Две записи одного паспорта могут иметь разные коды типа, но в ЛК нужен один вариант выбора.
             var uniqueDocuments = documents
                 .GroupBy(document => (document.Seria, document.Number, IssueDate: document.Date.Date))
-                .Select(group => group.FirstOrDefault(document => document.Default) ?? group.First());
+                .Select(group => RequestDocumentSelection.SelectPreferredDocument(
+                    group, document => document.TypeCode, document => document.Default));
 
             return Ok(new Pack<IEnumerable<RequestDocumentModel>>(uniqueDocuments));
         }
