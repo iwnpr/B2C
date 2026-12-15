@@ -20,19 +20,16 @@ $response = $modx->runSnippet('send-post-request',array(
         'body' => json_encode($body),
         ));
 
-if ($_SESSION['header'] != '200' || empty($response['accessToken']))
+switch ($_SESSION['header'])
 {
-    // Сообщение от API объясняет, в том числе, отказ из-за неподтверждённой почты.
-    if (!empty($response['error']['message'])) {
-        $error = $response['error']['message'];
-    } elseif ($_SESSION['header'] == '403') {
-        $error = 'Вход запрещён. Аккаунт заблокирован.';
-    } elseif ($_SESSION['header'] == '400') {
-        $error = 'Ошибка в имени пользователя или пароле.';
-    } else {
-        $error = 'Сервис входа не вернул корректный ответ. Попробуйте позже.';
-    }
+    case '424': $error = $response['error']['message'];
+    case '404': $error = $response['error']['message'];
+    case '403': $error = 'Вход запрещен (Аккаунт заблокирован)';
+    case '400': $error = 'Ошибка в имени пользователя или пароле';
+}
 
+if ((!isset($response['accessToken']) || $response['accessToken'] == '') || $_SESSION['header'] != '200') 
+{
     $hook->addError('username','Ошибка! '.$error);
     return false;
 }
