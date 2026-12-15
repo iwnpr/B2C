@@ -5,16 +5,19 @@ $password = $hook->getValue('first-password');
 $password_confirmation = $hook->getValue('second-password');
 
 $body = [];
-if ($email != $_SESSION['manage']['email'] && $email != '') $body+= ['email' => $email];
-if ($phone != $_SESSION['manage']['phoneNumber'] && $phone != '') $body+= ['phone' => $phone];
+if ($email != '' && (!isset($_SESSION['manage']['email']) || $email != $_SESSION['manage']['email'])) $body+= ['email' => $email];
+if ($phone != '' && (!isset($_SESSION['manage']['phoneNumber']) || $phone != $_SESSION['manage']['phoneNumber'])) $body+= ['phone' => $phone];
 if ($body != []) {
     $url = 'Manage';
     $response = $modx->runSnippet('send-post-request', array('url_path' => $url, 'json' => true, 'body' => json_encode($body)));
     switch ($_SESSION['header']) {
         case '200':
-            $hook->addError('settings', 'Данные успешно сохранены');
-            $_SESSION['manage']['phoneNumber'] = $phone;
-            $_SESSION['manage']['email'] = $email;
+            // После смены адреса прежнее подтверждение больше не действует.
+            $_SESSION['manage'] = $response;
+            $message = !empty($response['isEmailConfirmed'])
+                ? 'Данные успешно сохранены'
+                : 'Адрес сохранён. Подтвердите электронную почту кодом из письма.';
+            $hook->addError('settings', $message);
             return false; //$modx->sendRedirect('account/settings');
             
         case '401':
@@ -22,6 +25,12 @@ if ($body != []) {
             return '';
         case '400':
             $hook->addError('settings', 'Ошибка ! Телефон или e-mail не соответствуют формату.');
+            return false;
+        case '403':
+            // Ошибка относится к текущей форме, поэтому оставляем пользователя в настройках.
+            if (!empty($response['error']['message'])) {
+                $hook->addError('settings', $response['error']['message']);
+            }
             return false;
         case '409':
             $hook->addError('settings', 'Ошибка ! Телефон или e-mail прнадлежит другому пользователю.');

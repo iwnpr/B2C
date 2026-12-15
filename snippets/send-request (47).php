@@ -33,10 +33,21 @@ if ($_SESSION['header'] == '401') {
 
 $result = ($json?json_decode($response, true):$response);
 
-//Запись в log-file
+// Прямые переходы к услугам возвращают на существующий шаг подтверждения.
+if ($_SESSION['header'] == '403') {
+    $errorResponse = $json ? $result : json_decode($response, true);
+    if (isset($errorResponse['error']['code']) && $errorResponse['error']['code'] === 'email-not-confirmed') {
+        unset($_SESSION['manage']);
+        $modx->sendRedirect('account/settings');
+        return $result;
+    }
+}
+
+// При проверке почты не записываем в лог содержимое профиля.
+$loggedResponse = $url_path === 'Manage' ? '[данные профиля скрыты]' : $response;
 if ($_SESSION['header'] == '200' || $_SESSION['header'] == '202' || $_SESSION['header'] == '204')
-    $modx->log(MODX_LOG_LEVEL_INFO, '|ip| '.$ip.' |url| '.$url.' |code| '.$_SESSION['header'].' |$response| '.$response.' |url_from| '.$_SERVER['REQUEST_URI']);
+    $modx->log(MODX_LOG_LEVEL_INFO, '|ip| '.$ip.' |url| '.$url.' |code| '.$_SESSION['header'].' |$response| '.$loggedResponse.' |url_from| '.$_SERVER['REQUEST_URI']);
 else
-    $modx->log(MODX_LOG_LEVEL_ERROR, '|ip| '.$ip.' |url| '.$url.' |code| '.$_SESSION['header'].' |$response| '.$response.' |url_from| '.$_SERVER['REQUEST_URI']);
+    $modx->log(MODX_LOG_LEVEL_ERROR, '|ip| '.$ip.' |url| '.$url.' |code| '.$_SESSION['header'].' |$response| '.$loggedResponse.' |url_from| '.$_SERVER['REQUEST_URI']);
 
 return $result;

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using B2C.API.V1.Controllers.Utils;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -84,7 +85,8 @@ namespace B2C.API
                     };
                 });
 
-            services.AddControllers();
+            // Ограничиваем защищённые операции веб-кабинета до подтверждения почты.
+            services.AddControllers(options => options.Filters.Add<ConfirmedEmailFilter>());
             services.AddProblemDetails();
             services.AddExceptionHandler<GlobalExceptionHandler>();
             services.AddApiVersioning(options =>

@@ -28,6 +28,15 @@ $pdfString = file_get_contents($url, false, $context);
 
 $_SESSION['header'] = substr($http_response_header[0], 9, 3);
 
+// Прямая ссылка на файл ведёт к подтверждению, если доступ к отчёту закрыт.
+if ($_SESSION['header'] == '403') {
+    $errorResponse = json_decode($pdfString, true);
+    if (isset($errorResponse['error']['code']) && $errorResponse['error']['code'] === 'email-not-confirmed') {
+        $modx->sendRedirect('account/settings');
+        return '';
+    }
+}
+
 switch ($_SESSION['header'])
     {
         case '400': return 'Запрашиваемый отчет не существует'; 

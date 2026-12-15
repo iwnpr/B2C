@@ -1,13 +1,28 @@
 <?php
-if(!isset($_SESSION['token']) || $_SESSION['token'] == '') $modx->sendRedirect('/');
-
-switch($_SESSION['header']) {
-case '401':
+if(!isset($_SESSION['token']) || $_SESSION['token'] == '') {
     $modx->sendRedirect('/');
     return '';
-case '404':
-    $modx->sendRedirect('personal');
+}
+
+// Сюда возвращаются после входа, регистрации и идентификации.
+$previousStatus = isset($_SESSION['header']) ? $_SESSION['header'] : '';
+$emailConfirmed = $modx->runSnippet('manage', array('item' => 'isEmailConfirmed'));
+if ($_SESSION['header'] != '200') {
     return '';
+}
+if (!$emailConfirmed) {
+    $modx->sendRedirect('account/settings');
+    return '';
+}
+
+// Для подтверждённого профиля сохраняем прежний переход к личным данным.
+switch ($previousStatus) {
+    case '401':
+        $modx->sendRedirect('/');
+        return '';
+    case '404':
+        $modx->sendRedirect('personal');
+        return '';
 }
 
 if(!isset($_SESSION['srvs']))
@@ -19,14 +34,6 @@ $btnNA = 'Услуга недоступна';
     ЕСЛИ НЕ УКАЗАНЫ ПД И ФИО ПО УМОЛЧАНИЮ, УСТАНАВЛИВАЕМ 
 */
 if($_SESSION['manage']['identified'] == 1 && $_SESSION['manage']['nameDataChosen'] == '' && $_SESSION['manage']['documentDataChosen'] == '') {
-    /* 
-        Полная информация об аккаунте.
-        ОБНОВЛЯЕМ MANAGE В СЕССИИ 
-    */
-    $url = 'Manage';
-    $response = $modx->runSnippet('send-request', array('url_path' => $url, 'json' => true, 'method' => 'GET',));
-    $_SESSION['manage'] = $response;
-    
     /* 
         Список доступных для использования перс. данных (ФИО и ДР) для осуществления автоматических запросов. 
         Один из них должен быть установлен в качестве используемого по умолчанию (default) вызовом Choose. 

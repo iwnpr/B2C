@@ -31,6 +31,16 @@ if ($_SESSION['header'] == '401') {
 
 $result = (isset($json) && $json ? json_decode($response, true) : $response);
 
+// Форма настроек сама показывает отказ, остальные операции возвращают к подтверждению.
+if ($_SESSION['header'] == '403' && $url_path !== 'Manage') {
+    $errorResponse = is_array($result) ? $result : json_decode($response, true);
+    if (isset($errorResponse['error']['code']) && $errorResponse['error']['code'] === 'email-not-confirmed') {
+        unset($_SESSION['manage']);
+        $modx->sendRedirect('account/settings');
+        return $result;
+    }
+}
+
 // Запись в log-file
 if ($_SESSION['header'] == '200' || $_SESSION['header'] == '202' || $_SESSION['header'] == '204')
     $modx->log(MODX_LOG_LEVEL_INFO, '|ip| '.$ip.' |url| '.$url.' |code| '.$_SESSION['header'].' |$response| '.$response.' |request| '.$body.' |url_from| '.$_SERVER['REQUEST_URI']);

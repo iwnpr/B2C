@@ -104,11 +104,15 @@ namespace B2C.API.V1.Controllers
 
             if (user == null) return StatusCode(418);
 
-            var userIndexModel = (IndexModel) user;
-
             var userSettings = new Settings(user.Settings);
 
+            // До подтверждения нужен только адрес, без данных остального профиля.
+            if (!ConfirmedEmailFilter.HasConfirmedEmail(user.EmailAddress, userSettings.EmailConfirmed))
+            {
+                return Ok(EmailState(user.EmailAddress));
+            }
 
+            var userIndexModel = (IndexModel) user;
             // Проверим, выбраны ли ФИО и документ по умолчанию (без этого Traffic-Light - никак....)
             if (!(string.IsNullOrEmpty(userSettings.HumanFirstName) ||
                   string.IsNullOrEmpty(userSettings.DocumentNumber)))
@@ -227,6 +231,14 @@ namespace B2C.API.V1.Controllers
 
             var settings = new Settings(user.Settings);
 
+            // До подтверждения разрешено заполнить только адрес почты.
+            if (!ConfirmedEmailFilter.HasConfirmedEmail(user.EmailAddress, settings.EmailConfirmed)
+                && (model.Name != null || model.Phone != null || model.DeliveryMethod.HasValue
+                    || model.Timezone.HasValue || model.Newsletters.HasValue))
+            {
+                return ConfirmedEmailFilter.ConfirmationRequired(user.EmailAddress);
+            }
+
             if (!string.IsNullOrWhiteSpace(model.Name) && user.Caption != model.Name)
             {
                 user.Caption = model.Name;
@@ -289,7 +301,19 @@ namespace B2C.API.V1.Controllers
 
             await UsersRepository.SaveNaturalPersonAsync(user);
 
+            // Смена адреса сразу переводит профиль обратно на шаг подтверждения.
+            if (!ConfirmedEmailFilter.HasConfirmedEmail(user.EmailAddress, settings.EmailConfirmed))
+            {
+                return Ok(EmailState(user.EmailAddress));
+            }
+
             return Ok((IndexModel) user);
+        }
+
+        // Существующие поля профиля, нужные веб-форме до подтверждения.
+        private static object EmailState(string email)
+        {
+            return new { Email = email, IsEmailConfirmed = false };
         }
 
         /// <summary>

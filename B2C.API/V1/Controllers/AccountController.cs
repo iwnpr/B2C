@@ -15,6 +15,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using B2C.API.V1.Models.AccountModels;
+using B2C.API.V1.Controllers.Utils;
 using Domain.Abstract;
 using Domain.Models;
 using Domain.Services;
@@ -394,18 +395,20 @@ namespace B2C.API.V1.Controllers
 
                 if (string.IsNullOrEmpty(confirmAttribute)) // пользователь залогинился, а сеттингов нет - создаем сеттинги (при условии, что он идентифицирован)
                 {
+                    // При создании настроек переносим статус, который был у адреса.
+                    var emailConfirmed = ConfirmedEmailFilter.ReadConfirmation(settingsXml);
                     var userHid = user.HId;
                     if(userHid != null)
                     {
-                        if (!await CreatePersonalDataFromIdentification((long) userHid, user)) // создание сеттингов с личными данными по идентификации.
+                        if (!await CreatePersonalDataFromIdentification((long) userHid, user, emailConfirmed)) // создание сеттингов с личными данными по идентификации.
                         {//если данные в te_events информация не найдена и сеттинги не созданы - создаем сеттинги без личных данных   
                             settings = new Settings
                             {
-                                AccountConfirmed = true
+                                AccountConfirmed = true,
+                                EmailConfirmed = emailConfirmed
                             };
                             if (!string.IsNullOrEmpty(user.EmailAddress))
                             {
-                                settings.EmailConfirmed = true;
                                 settings.DeliveryMethod = DeliveryMethodType.Email;
                             }
                             if (!string.IsNullOrEmpty(user.MobilePhoneNumber))
@@ -542,19 +545,21 @@ namespace B2C.API.V1.Controllers
 
             if (string.IsNullOrEmpty(confirmAttribute)) // пользователь ввел телефон или e-mail из бд, а сеттингов нет - создаем сеттинги (при условии, что он идентифицирован)
             {
+                // Запрос временного пароля сохраняет прежний статус почты.
+                var emailConfirmed = ConfirmedEmailFilter.ReadConfirmation(settingsXml);
                 // Данные есть - идентифицированному пользователю - хорошие сеттинги. Неидентифицированному - плохие (по умолчанию) :)
                 var userHid = user.HId;
                 if (userHid != null)
                 {
-                    if (!await CreatePersonalDataFromIdentification((long)userHid, user)) // создание сеттингов по идентификации.
+                    if (!await CreatePersonalDataFromIdentification((long)userHid, user, emailConfirmed)) // создание сеттингов по идентификации.
                     {//если данные в te_events информация не найдена или она некорректна - создаем сеттинги без личных данных, но аккаунт подтверждаем
                         var newSettings = new Settings
                         {
-                            AccountConfirmed = true
+                            AccountConfirmed = true,
+                            EmailConfirmed = emailConfirmed
                         };
                         if (isEmail)
                         {
-                            newSettings.EmailConfirmed = true;
                             newSettings.DeliveryMethod = DeliveryMethodType.Email;
                         }
                         if (isPhone)
@@ -569,7 +574,7 @@ namespace B2C.API.V1.Controllers
                 }
                 else
                 {
-                    user.Settings = new Settings().InnerXml;
+                    user.Settings = new Settings { EmailConfirmed = emailConfirmed }.InnerXml;
                     await UsersRepository.SaveNaturalPersonAsync(user);
                 }
             }
@@ -674,7 +679,8 @@ namespace B2C.API.V1.Controllers
         }
         */
 
-        private async Task<bool> CreatePersonalDataFromIdentification(long hid, TdNaturalPersons user)
+        // Перенос личных данных сохраняет статус подтверждения почты из профиля.
+        private async Task<bool> CreatePersonalDataFromIdentification(long hid, TdNaturalPersons user, bool emailConfirmed)
         {
             var identificationData = await SubjectsRepository.GetIdentificationData(hid);
             if (identificationData == null) 
@@ -717,7 +723,7 @@ namespace B2C.API.V1.Controllers
                     {
                         PhoneConfirmed = true,
                         AccountConfirmed = true,
-                        EmailConfirmed = false,
+                        EmailConfirmed = emailConfirmed,
                         DeliveryMethod = DeliveryMethodType.Phone,
                         TrafficLight = "none",
                         TrafficLightTimestamp = DateTime.MinValue,
